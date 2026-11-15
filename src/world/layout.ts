@@ -87,10 +87,11 @@ export const PROPS: readonly PropPlacement[] = [
   { model: 'bookshop', x: -4, z: 8.4 },
   { model: 'clockHouse', x: 3.6, z: 8.4 },
   { model: 'flowerShop', x: 8.6, z: 8.8, yaw: -6 * DEG },
-  { model: 'planter', x: -10.4, z: 11.3 },
-  { model: 'planter', x: -6.1, z: 11.3 },
-  { model: 'planter', x: 6.4, z: 11.4 },
-  { model: 'planter', x: 10.8, z: 11.5 },
+  // Parked outside the bakery.
+  { model: 'handcart', x: -10.1, z: 11.1, yaw: 12 * DEG },
+  { model: 'planter', x: -6.1, z: 11.1 },
+  { model: 'planter', x: 6.4, z: 11.1 },
+  { model: 'planter', x: 10.8, z: 11.2 },
   { model: 'lampPost', x: -1.9, z: 10.9 },
   { model: 'lampPost', x: 1.9, z: 10.9, yaw: 180 * DEG },
 
@@ -250,18 +251,25 @@ export const VILLAGE_BLOCKS: readonly { id: string; letter: string; x: number; z
  * Dirt paths, drawn on the ground by the game. Every path runs from one place to
  * another: a door, the green, the gate. `width` is in metres.
  */
-export const PATHS: readonly { name: string; width: number; points: readonly { x: number; z: number }[] }[] = [
-  { name: 'the green to the gate and on to the word stumps', width: 2, points: [
-    { x: 0, z: 17.4 }, { x: 0, z: 12.6 }, { x: 0, z: 4 }, { x: 0, z: -5.5 },
+export const PATHS: readonly {
+  name: string;
+  /** Default dirt. The town end of the village is cobbled. */
+  surface?: 'dirt' | 'cobble';
+  width: number;
+  points: readonly { x: number; z: number }[];
+}[] = [
+  { name: 'the green to the gate', surface: 'cobble', width: 2.2, points: [
+    { x: 0, z: 17.4 }, { x: 0, z: 12.6 }, { x: 0, z: 4.6 },
   ] },
+  { name: 'the gate to the word stumps', width: 2, points: [{ x: 0, z: 3.6 }, { x: 0, z: 0 }, { x: 0, z: -5.5 }] },
   { name: 'the green south to the welcome circle', width: 2, points: [{ x: 0, z: 22.6 }, { x: 0, z: 27 }, { x: 0, z: 30.4 }] },
-  { name: 'market street', width: 1.8, points: [
+  { name: 'market street', surface: 'cobble', width: 2, points: [
     { x: -9.6, z: 12.8 }, { x: -4, z: 12.6 }, { x: 0, z: 12.6 }, { x: 3.6, z: 12.6 }, { x: 10.4, z: 12.8 },
   ] },
-  { name: 'bakery door', width: 1.3, points: [{ x: -8.2, z: 12.8 }, { x: -8.2, z: 10.9 }] },
-  { name: 'bookshop door', width: 1.3, points: [{ x: -4, z: 12.6 }, { x: -4, z: 10.8 }] },
-  { name: 'clock house door', width: 1.3, points: [{ x: 3.6, z: 12.6 }, { x: 3.6, z: 10.6 }] },
-  { name: 'flower shop door', width: 1.3, points: [{ x: 8.6, z: 12.8 }, { x: 8.6, z: 11.2 }] },
+  { name: 'bakery door', surface: 'cobble', width: 1.4, points: [{ x: -8.2, z: 12.8 }, { x: -8.2, z: 10.9 }] },
+  { name: 'bookshop door', surface: 'cobble', width: 1.4, points: [{ x: -4, z: 12.6 }, { x: -4, z: 10.8 }] },
+  { name: 'clock house door', surface: 'cobble', width: 1.4, points: [{ x: 3.6, z: 12.6 }, { x: 3.6, z: 10.6 }] },
+  { name: 'flower shop door', surface: 'cobble', width: 1.4, points: [{ x: 8.6, z: 12.8 }, { x: 8.6, z: 11.2 }] },
   { name: 'up the knoll to the windmill', width: 1.4, points: [{ x: -9.6, z: 12.8 }, { x: -11.4, z: 13.9 }, { x: -12.8, z: 14.4 }] },
   { name: 'into the grove', width: 1.3, points: [{ x: 10.4, z: 12.8 }, { x: 13.2, z: 11.2 }, { x: 15.2, z: 9.8 }] },
   { name: 'cottage lane', width: 1.4, points: [{ x: -2.4, z: 20.3 }, { x: -8, z: 19.6 }, { x: -14, z: 20.5 }] },
@@ -272,8 +280,8 @@ export const PATHS: readonly { name: string; width: number; points: readonly { x
 ];
 
 /** Round patches of bare ground: the green's centre, Chuck's welcome circle, the word clearing. */
-export const PATCHES: readonly { name: string; x: number; z: number; radius: number }[] = [
-  { name: 'round the bell', x: 0, z: 20, radius: 3.2 },
+export const PATCHES: readonly { name: string; surface?: 'dirt' | 'cobble'; x: number; z: number; radius: number }[] = [
+  { name: 'round the bell', surface: 'cobble', x: 0, z: 20, radius: 3.2 },
   { name: 'welcome circle', x: 0, z: 31.4, radius: 2.1 },
   { name: 'word clearing', x: 0.6, z: -7.6, radius: 4.4 },
 ];

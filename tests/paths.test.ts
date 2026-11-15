@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { buildPathGeometry, createPathTexture, PATH_LIFT } from '../src/world/Paths';
+import { buildPathGeometry, buildPathMesh, createCobbleTexture, createPathTexture, PATH_LIFT } from '../src/world/Paths';
 import { MODELS } from '../src/assets/manifest';
 import { PATCHES, PATHS, PROPS, VILLAGE_BLOCKS, VILLAGE_FENCE } from '../src/world/layout';
 
@@ -69,6 +69,36 @@ describe('paths', () => {
       expect(data[(y * 32 + 31) * 4 + 3]).toBe(0);
       expect(data[(y * 32 + 16) * 4 + 3]).toBe(255);
     }
+  });
+});
+
+describe('cobbles', () => {
+  it('are solid down the middle, clear at the very edge, and repeat without a seam along the path', () => {
+    const size = 60; // divisible by the six rows, so rows are whole pixels
+    const data = createCobbleTexture(size).image.data as Uint8Array;
+    for (let y = 0; y < size; y++) {
+      expect(data[(y * size + size / 2) * 4 + 3]).toBe(255);
+      expect(data[(y * size) * 4 + 3]).toBe(0);
+      expect(data[(y * size + size - 1) * 4 + 3]).toBe(0);
+    }
+  });
+
+  it('go in their own mesh, drawn after the dirt', () => {
+    const group = buildPathMesh(
+      [
+        { width: 2, points: [{ x: 0, z: 0 }, { x: 0, z: 6 }] },
+        { surface: 'cobble', width: 2, points: [{ x: 5, z: 0 }, { x: 5, z: 6 }] },
+      ],
+      [],
+      () => 0,
+    );
+    const dirt = group.getObjectByName('PathsDirt') as THREE.Mesh;
+    const cobble = group.getObjectByName('PathsCobble') as THREE.Mesh;
+    dirt.geometry.computeBoundingBox();
+    cobble.geometry.computeBoundingBox();
+    expect(dirt.geometry.boundingBox?.max.x).toBeCloseTo(1, 5);
+    expect(cobble.geometry.boundingBox?.min.x).toBeCloseTo(4, 5);
+    expect(cobble.renderOrder).toBeGreaterThan(dirt.renderOrder);
   });
 });
 

@@ -15,7 +15,7 @@ import {
 import { BellView } from './BellView';
 import { BlockView } from './BlockView';
 import { CharacterView } from './CharacterView';
-import { buildFenceMesh, fenceColliders, type FencePoint } from './Fence';
+import { buildFenceMesh, fenceColliders, type FenceParts, type FencePoint } from './Fence';
 import { GateView } from './GateView';
 import { LetterFaces } from './LetterFaces';
 import { buildPathMesh } from './Paths';
@@ -174,7 +174,30 @@ export function buildWorld(deps: BuildWorldDeps): SliceWorld {
     { x: gateLayout.x - gateLayout.width / 2, z: fence.north },
   ];
 
-  const fenceMesh = buildFenceMesh(runA, groundY);
+  /** The first mesh in a loaded model: its geometry and the texture it is mapped into. */
+  function firstMesh(model: ModelId): THREE.Mesh | null {
+    if (!library.has(model)) return null;
+    let found: THREE.Mesh | null = null;
+    library.get(model).scene.traverse((node) => {
+      if (found === null && node instanceof THREE.Mesh) found = node;
+    });
+    return found;
+  }
+
+  // The modelled pieces when they are loaded; the plain boxes otherwise.
+  function fenceParts(): FenceParts | undefined {
+    const picket = firstMesh('fencePicket');
+    const post = firstMesh('fencePost');
+    const rail = firstMesh('fenceRail');
+    if (!picket || !post || !rail) return undefined;
+    const material = picket.material;
+    const map = !Array.isArray(material) && material instanceof THREE.MeshStandardMaterial ? material.map : null;
+    if (!map) return undefined;
+    return { picket: picket.geometry, post: post.geometry, rail: rail.geometry, map };
+  }
+  const parts = fenceParts();
+
+  const fenceMesh = buildFenceMesh(runA, groundY, undefined, parts);
   applyLook(fenceMesh);
   fenceMesh.castShadow = true;
   fenceMesh.receiveShadow = true;
@@ -200,7 +223,7 @@ export function buildWorld(deps: BuildWorldDeps): SliceWorld {
     { x: gateLayout.x - gateLayout.width / 2, z: fence.north },
     { x: gateLayout.x + gateLayout.width / 2, z: fence.north },
   ];
-  const gateMesh = buildFenceMesh(gatePath, groundY);
+  const gateMesh = buildFenceMesh(gatePath, groundY, undefined, parts);
   applyLook(gateMesh);
   const hinge = {
     x: gateLayout.x - gateLayout.width / 2,

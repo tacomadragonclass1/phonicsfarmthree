@@ -293,6 +293,36 @@ export const MODELS = {
     blocksCamera: false,
     castsShadow: true,
   },
+  // --- Fence pieces. Never placed on their own: src/world/Fence.ts stands them along the fence line.
+  fencePicket: {
+    url: 'assets/models/kit/fence_picket.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  fencePost: {
+    url: 'assets/models/kit/fence_post.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  fenceRail: {
+    url: 'assets/models/kit/fence_rail.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  handcart: {
+    url: 'assets/models/cvc/handcart.glb',
+    clips: [],
+    // The cart is off-centre along x: its shafts stick out one end.
+    collider: { kind: 'box', halfExtents: [1.45, 0.59, 0.64], offset: [-0.44, 0.59, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
   // --- Original models that were not placed until the village was laid out again.
   cropGarden: {
     url: 'assets/models/foundation_garden.glb',

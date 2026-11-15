@@ -299,5 +299,30 @@ def apple_basket():
     export('apple_basket')
 
 
-for make in (lamp_post, market_stall, barrel, crates, hay_bales, pond, gate_arch, scarecrow, flower_bed, apple_basket):
+def fence_picket():
+    # One board, 0.95 m tall with a rounded top. The game stands hundreds of these
+    # along the fence line (src/world/Fence.ts), so it is kept light.
+    reset()
+    box((0.17, 0.07, 0.86), (0, 0, 0.43), 'petal_white', bevel=0.02)
+    cyl(0.085, 0.07, (0, 0, 0.86), 'petal_white', sides=10, rot=(math.pi / 2, 0, 0), bevel=0.015)
+    export('fence_picket')
+
+
+def fence_post():
+    reset()
+    box((0.3, 0.3, 0.12), (0, 0, 0.06), 'stone_pale', bevel=0.03)
+    box((0.22, 0.22, 1.1), (0, 0, 0.6), 'petal_white', bevel=0.03)
+    box((0.3, 0.3, 0.07), (0, 0, 1.17), 'petal_white', bevel=0.02)
+    ball(0.12, (0, 0, 1.3), 'petal_white', detail=2)
+    export('fence_post')
+
+
+def fence_rail():
+    # One metre long, centred, running along x: the game stretches it between two pickets.
+    reset()
+    box((1.0, 0.05, 0.09), (0, 0, 0), 'petal_white', bevel=0.015)
+    export('fence_rail')
+
+
+for make in (fence_picket, fence_post, fence_rail, lamp_post, market_stall, barrel, crates, hay_bales, pond, gate_arch, scarecrow, flower_bed, apple_basket):
     make()

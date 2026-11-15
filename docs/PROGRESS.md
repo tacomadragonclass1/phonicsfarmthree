@@ -173,6 +173,23 @@ Seen in the browser: the first view, each district from above and at ground
 level, and all 18 letters lighting up as reachable. Not checked: frame rate with
 the extra models, Annette's whole walk on her new route, anything by ear.
 
+## Art pass (2026-11-14)
+
+- **Fence.** Still laid out by the game so it follows the ground, but built
+  from three Blender pieces (round-topped picket, post with a ball cap, rail)
+  instead of plain boxes, and the pickets dip between posts so the tops run in
+  scallops. The plain-box fence remains as the fallback when the pieces are
+  not loaded.
+- **Cobbles.** Market Street, the four shop doorsteps, the road from the green
+  to the gate and the round under the bell are paved (`surface: 'cobble'` on a
+  path or patch in `layout.ts`); a paved circle has a flat field of cobbles and
+  a border of edging stones. Everything else stays dirt.
+- **Handcart.** The original model, parked outside the bakery. Its mesh sits
+  rotated and offset inside the file; the collider accounts for that.
+
+Seen in the browser at Market Street, the gate, the bell and the south-east
+fence. Not checked: frame rate.
+
 ## Written by the architect (not delegated)
 
 Docs, briefs, `AGENTS.md`, `opencode.json`, `package.json`, `tsconfig.json`,

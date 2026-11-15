@@ -17,6 +17,21 @@ export interface FenceOptions {
   railHeights?: [number, number];
 }
 
+/**
+ * Modelled pieces to build the fence from, instead of the plain boxes: a picket and
+ * a post standing on their origin with the wide face along X, a rail one metre long
+ * along X, and the texture all three are mapped into.
+ */
+export interface FenceParts {
+  picket: THREE.BufferGeometry;
+  post: THREE.BufferGeometry;
+  rail: THREE.BufferGeometry;
+  map: THREE.Texture;
+}
+
+/** How far the pickets halfway between two posts sit below the ones beside a post. */
+const SCALLOP_DIP = 0.13;
+
 const DEFAULTS: Required<FenceOptions> = {
   picketSpacing: 0.28,
   picketWidth: 0.16,
@@ -98,6 +113,11 @@ function transform(position: THREE.Vector3, quaternion: THREE.Quaternion, scale:
 /** Clone so the shared base geometry is not transformed twice. */
 function piece(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4): THREE.BufferGeometry {
   const clone = geometry.clone();
+  // Only what every piece has: an exported model may carry extra attributes, and
+  // geometries merge only when their attribute sets match.
+  for (const name of Object.keys(clone.attributes)) {
+    if (name !== 'position' && name !== 'normal' && name !== 'uv') clone.deleteAttribute(name);
+  }
   clone.applyMatrix4(matrix);
   // Box and cone only merge when both are non-indexed.
   return clone.toNonIndexed();
@@ -129,14 +149,57 @@ function nodes(path: readonly FencePoint[], groundY: (x: number, z: number) => n
   return out;
 }
 
+/**
+ * The fence from modelled pieces. Between posts the pickets sink a little toward the
+ * middle of the span, so the tops run in scallops instead of a ruled line.
+ */
+function buildModelledFence(placed: readonly Node[], opts: Required<FenceOptions>, parts: FenceParts): THREE.Mesh {
+  const merged: THREE.BufferGeometry[] = [];
+  let lastPost = 0;
+  placed.forEach((n, index) => {
+    const quaternion = new THREE.Quaternion().setFromAxisAngle(UP, yawAlongSegment(n.yaw));
+    const bottom = n.ground - SINK;
+    if (n.post) {
+      lastPost = n.distance;
+      merged.push(piece(parts.post, transform(new THREE.Vector3(n.x, bottom, n.z), quaternion, ONE)));
+      return;
+    }
+    const nextPost = placed.slice(index + 1).find((later) => later.post)?.distance ?? lastPost + opts.postEvery;
+    const span = Math.max(nextPost - lastPost, EPS);
+    const dip = SCALLOP_DIP * Math.sin(Math.PI * Math.min(1, Math.max(0, (n.distance - lastPost) / span)));
+    merged.push(piece(parts.picket, transform(new THREE.Vector3(n.x, bottom - dip, n.z), quaternion, ONE)));
+  });
+
+  for (let i = 0; i + 1 < placed.length; i++) {
+    const a = placed[i];
+    const b = placed[i + 1];
+    for (const railHeight of opts.railHeights) {
+      const from = new THREE.Vector3(a.x, a.ground + railHeight, a.z);
+      const to = new THREE.Vector3(b.x, b.ground + railHeight, b.z);
+      const direction = to.clone().sub(from);
+      const length = direction.length();
+      if (length < EPS) continue;
+      const quaternion = new THREE.Quaternion().setFromUnitVectors(UNIT_X, direction.normalize());
+      const centre = from.clone().add(to).multiplyScalar(0.5);
+      merged.push(piece(parts.rail, transform(centre, quaternion, new THREE.Vector3(length, 1, 1))));
+    }
+  }
+
+  const mesh = new THREE.Mesh(mergeGeometries(merged), new THREE.MeshStandardMaterial({ map: parts.map, roughness: 1 }));
+  mesh.name = 'Fence';
+  return mesh;
+}
+
 /** One merged mesh for a run of fence along `path`, following the ground. */
 export function buildFenceMesh(
   path: readonly FencePoint[],
   groundY: (x: number, z: number) => number,
   options?: FenceOptions,
+  modelled?: FenceParts,
 ): THREE.Mesh {
   const opts: Required<FenceOptions> = { ...DEFAULTS, ...options };
   const placed = nodes(path, groundY, opts);
+  if (modelled) return buildModelledFence(placed, opts, modelled);
 
   const picketBox = new THREE.BoxGeometry(opts.picketWidth, opts.picketHeight, opts.picketDepth);
   const cap = new THREE.ConeGeometry(opts.picketWidth * CAP_RADIUS, CAP_HEIGHT, 4);
