@@ -6,7 +6,7 @@ import {
   type CanvasLike,
   type Ctx2DLike,
 } from '../src/world/LetterTexture';
-import { FACE_NAMES, LetterFaces, facePlacements } from '../src/world/LetterFaces';
+import { FACE_NAMES, LetterFaces, projectFaceUv } from '../src/world/LetterFaces';
 
 interface DrawCall {
   text: string;
@@ -23,6 +23,9 @@ class FakeCtx implements Ctx2DLike {
   textAlign: CanvasTextAlign = 'start';
   textBaseline: CanvasTextBaseline = 'alphabetic';
   fillStyle = '';
+  globalAlpha = 1;
+
+  fillRect(_x: number, _y: number, _width: number, _height: number): void {}
   readonly calls: DrawCall[] = [];
 
   fillText(text: string, x: number, y: number): void {
@@ -66,7 +69,8 @@ function fakeCache(): { cache: LetterTextureCache; canvases: FakeCanvas[] } {
 }
 
 function callFor(canvases: FakeCanvas[], letter: string): DrawCall {
-  const call = canvases.flatMap((c) => c.ctx.calls).find((c) => c.text === letter);
+  // The ink is drawn last, over its pale lip.
+  const call = canvases.flatMap((c) => c.ctx.calls).reverse().find((c) => c.text === letter);
   if (!call) throw new Error(`no draw recorded for "${letter}"`);
   return call;
 }
@@ -83,7 +87,16 @@ describe('LetterTextureCache', () => {
     cache.get('a');
     cache.get('a');
     expect(canvases).toHaveLength(1);
-    expect(canvases[0].ctx.calls).toHaveLength(1);
+    // The pale lip, then the ink over it.
+    expect(canvases[0].ctx.calls.map((call) => call.fillStyle)).toEqual(['#fffdf6', '#2a211c']);
+  });
+
+  it('presses the lip down and to the right of the ink', () => {
+    const { cache, canvases } = fakeCache();
+    cache.get('a');
+    const [lip, ink] = canvases[0].ctx.calls;
+    expect(lip.x).toBeGreaterThan(ink.x);
+    expect(lip.y).toBeGreaterThan(ink.y);
   });
 
   it('rejects anything that is not one a-z character', () => {
@@ -108,7 +121,7 @@ describe('LetterTextureCache', () => {
     const { cache, canvases } = fakeCache();
     for (const letter of ['a', 'b', 'g']) cache.get(letter);
     const baselines = ['a', 'b', 'g'].map((letter) => callFor(canvases, letter).y);
-    expect(baselines[0]).toBeCloseTo(0.66 * 256, 10);
+    expect(baselines[0]).toBeCloseTo(0.72 * 384, 10);
     expect(baselines).toEqual([baselines[0], baselines[0], baselines[0]]);
   });
 
@@ -116,7 +129,7 @@ describe('LetterTextureCache', () => {
     const { cache } = fakeCache();
     const texture = cache.get('a');
     expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
-    expect(texture.anisotropy).toBe(4);
+    expect(texture.anisotropy).toBe(8);
     expect(texture.generateMipmaps).toBe(true);
   });
 
@@ -136,21 +149,71 @@ describe('LetterTextureCache', () => {
   });
 });
 
-describe('facePlacements', () => {
-  it('uses the measured model defaults', () => {
-    const placements = facePlacements();
-    const lift = 0.002;
-    const half = 0.4178;
-    const centreY = 0.4847;
-    expect(placements.Front.position).toEqual([0, centreY, half + lift]);
-    expect(placements.Top.position).toEqual([0, centreY + half + lift, 0]);
-    expect(placements.Top.rotation).toEqual([-Math.PI / 2, 0, 0]);
+/** A flat panel like the model's: no UVs, spanning the given block-space box. */
+function panel(name: string, min: [number, number, number], max: [number, number, number]): THREE.Mesh {
+  const geometry = new THREE.BufferGeometry();
+  const corners: number[] = [];
+  for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) corners.push(x, y, z);
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners), 3));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
+  mesh.name = name;
+  return mesh;
+}
+
+function blockModel(): THREE.Group {
+  const model = new THREE.Group();
+  model.add(panel('Front', [-0.32, 0.08, 0.365], [0.32, 0.72, 0.413]));
+  model.add(panel('Back', [-0.32, 0.08, -0.413], [0.32, 0.72, -0.365]));
+  model.add(panel('Right', [0.365, 0.08, -0.32], [0.413, 0.72, 0.32]));
+  model.add(panel('Left', [-0.413, 0.08, -0.32], [-0.365, 0.72, 0.32]));
+  model.add(panel('Top', [-0.32, 0.765, -0.32], [0.32, 0.813, 0.32]));
+  return model;
+}
+
+/** The UV written for the vertex nearest `point`. */
+function uvAt(mesh: THREE.Mesh, point: [number, number, number]): [number, number] {
+  const position = mesh.geometry.getAttribute('position');
+  const uv = mesh.geometry.getAttribute('uv');
+  let best = 0;
+  let bestDistance = Infinity;
+  for (let i = 0; i < position.count; i += 1) {
+    const d = Math.hypot(position.getX(i) - point[0], position.getY(i) - point[1], position.getZ(i) - point[2]);
+    if (d < bestDistance) {
+      bestDistance = d;
+      best = i;
+    }
+  }
+  return [uv.getX(best), uv.getY(best)];
+}
+
+describe('projectFaceUv', () => {
+  it('runs each side face left to right as its reader sees it, bottom to top', () => {
+    const model = blockModel();
+    for (const name of FACE_NAMES) projectFaceUv((model.getObjectByName(name) as THREE.Mesh).geometry, name);
+
+    // Reader's left-bottom corner is (0, 0); right-top is (1, 1).
+    expect(uvAt(model.getObjectByName('Front') as THREE.Mesh, [-0.32, 0.08, 0.413])).toEqual([0, 0]);
+    expect(uvAt(model.getObjectByName('Front') as THREE.Mesh, [0.32, 0.72, 0.413])).toEqual([1, 1]);
+    // From +X the reader's right hand is -Z.
+    expect(uvAt(model.getObjectByName('Right') as THREE.Mesh, [0.413, 0.08, 0.32])).toEqual([0, 0]);
+    expect(uvAt(model.getObjectByName('Right') as THREE.Mesh, [0.413, 0.72, -0.32])).toEqual([1, 1]);
+    expect(uvAt(model.getObjectByName('Back') as THREE.Mesh, [0.32, 0.08, -0.413])).toEqual([0, 0]);
+    expect(uvAt(model.getObjectByName('Left') as THREE.Mesh, [-0.413, 0.08, -0.32])).toEqual([0, 0]);
   });
 
-  it('honours custom options', () => {
-    const placements = facePlacements({ half: 0.5, centreY: 1, lift: 0.01 });
-    expect(placements.Right.position).toEqual([0.51, 1, 0]);
-    expect(placements.Back.position).toEqual([0, 1, -0.51]);
+  it('stands the top letter toward -Z so it reads upright from the +Z side', () => {
+    const top = blockModel().getObjectByName('Top') as THREE.Mesh;
+    projectFaceUv(top.geometry, 'Top');
+    expect(uvAt(top, [-0.32, 0.813, 0.32])).toEqual([0, 0]);
+    expect(uvAt(top, [0.32, 0.813, -0.32])).toEqual([1, 1]);
+  });
+
+  it('writes a shared geometry only once', () => {
+    const top = blockModel().getObjectByName('Top') as THREE.Mesh;
+    projectFaceUv(top.geometry, 'Top');
+    const first = top.geometry.getAttribute('uv');
+    projectFaceUv(top.geometry, 'Top');
+    expect(top.geometry.getAttribute('uv')).toBe(first);
   });
 });
 
@@ -160,95 +223,61 @@ describe('LetterFaces', () => {
     return { faces: new LetterFaces(cache), cache, canvases };
   }
 
-  function meshesOf(faces: LetterFaces): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] {
-    return faces.group.children as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[];
-  }
-
-  it('has five meshes named after the model faces', () => {
+  it('paints the model’s own five panels with one material', () => {
     const { faces } = makeFaces();
-    expect(faces.group.children).toHaveLength(5);
-    expect(faces.group.children.map((child) => child.name)).toEqual([...FACE_NAMES]);
-  });
-
-  it('shares one geometry and one material across the five meshes', () => {
-    const { faces } = makeFaces();
-    const meshes = meshesOf(faces);
-    const geometry = meshes[0].geometry;
-    const material = meshes[0].material;
-    for (const mesh of meshes) {
-      expect(mesh.geometry).toBe(geometry);
-      expect(mesh.material).toBe(material);
-      expect(mesh.castShadow).toBe(false);
-      expect(mesh.receiveShadow).toBe(false);
-      expect(mesh.renderOrder).toBe(1);
-    }
-    expect(geometry.parameters.width).toBe(0.62);
-    expect(material.alphaTest).toBe(0.5);
-    expect(material.depthWrite).toBe(false);
-    expect(material.polygonOffset).toBe(true);
-  });
-
-  it('puts each face normal pointing away from the block centre', () => {
-    const { faces } = makeFaces();
-    const centre = new THREE.Vector3(0, 0.4847, 0);
-    for (const mesh of meshesOf(faces)) {
-      const normal = new THREE.Vector3(0, 0, 1).applyEuler(
-        new THREE.Euler(mesh.rotation.x, mesh.rotation.y, mesh.rotation.z),
-      );
-      const outward = new THREE.Vector3().subVectors(mesh.position, centre);
-      expect(normal.dot(outward)).toBeGreaterThan(0);
+    const model = blockModel();
+    expect(faces.adopt(model)).toBe(5);
+    for (const name of FACE_NAMES) {
+      const mesh = model.getObjectByName(name) as THREE.Mesh;
+      expect(mesh.material).toBe(faces.material);
+      expect(mesh.geometry.getAttribute('uv')).toBeDefined();
     }
   });
 
-  it('makes the top letter read upright from the +Z side', () => {
+  it('uses the painted look, so the letter is lit with the block and never sorted or cut out', () => {
     const { faces } = makeFaces();
-    const top = faces.group.children.find((child) => child.name === 'Top');
-    if (!top) throw new Error('no Top mesh');
-    const up = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(top.rotation.x, top.rotation.y, top.rotation.z));
-    expect(up.x).toBeCloseTo(0, 10);
-    expect(up.y).toBeCloseTo(0, 10);
-    expect(up.z).toBeCloseTo(-1, 10);
+    expect(faces.material).toBeInstanceOf(THREE.MeshToonMaterial);
+    expect(faces.material.transparent).toBe(false);
+    expect(faces.material.alphaTest).toBe(0);
   });
 
-  it('setLetter changes the map on the shared material', () => {
+  it('adopts nothing from a model with no panels', () => {
+    const { faces } = makeFaces();
+    const bare = new THREE.Group();
+    bare.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
+    expect(faces.adopt(bare)).toBe(0);
+  });
+
+  it('gives each block its own material', () => {
+    const { cache } = fakeCache();
+    expect(new LetterFaces(cache).material).not.toBe(new LetterFaces(cache).material);
+  });
+
+  it('setLetter changes the map', () => {
     const { faces, cache } = makeFaces();
-    const meshes = meshesOf(faces);
-    const material = meshes[0].material;
-    expect(material.map).toBeNull();
+    expect(faces.material.map).toBeNull();
     faces.setLetter('a');
-    expect(material.map).toBe(cache.get('a'));
+    expect(faces.material.map).toBe(cache.get('a'));
     faces.setLetter('b');
-    expect(material.map).toBe(cache.get('b'));
-    // Every mesh sees it because they share one material.
-    for (const mesh of meshes) {
-      expect(mesh.material.map).toBe(material.map);
-    }
+    expect(faces.material.map).toBe(cache.get('b'));
   });
 
-  it('disposes geometry and material but not the cached textures', () => {
+  it('disposes its material but not the cached textures', () => {
     const { cache, canvases } = fakeCache();
     const faces = new LetterFaces(cache);
     const texture = cache.get('a');
     faces.setLetter('a');
 
     let textureDisposed = false;
-    let geometryDisposed = false;
     let materialDisposed = false;
     texture.addEventListener('dispose', () => {
       textureDisposed = true;
     });
-    const meshes = meshesOf(faces);
-    for (const mesh of meshes) {
-      mesh.geometry.addEventListener('dispose', () => {
-        geometryDisposed = true;
-      });
-    }
-    meshes[0].material.addEventListener('dispose', () => {
+    faces.material.addEventListener('dispose', () => {
       materialDisposed = true;
     });
 
     faces.dispose();
-    expect(geometryDisposed).toBe(true);
     expect(materialDisposed).toBe(true);
     expect(textureDisposed).toBe(false);
 

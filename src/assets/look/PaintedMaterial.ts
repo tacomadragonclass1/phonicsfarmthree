@@ -79,7 +79,7 @@ function inject(source: string, marker: string, addition: string): string {
 }
 
 export function createPaintedMaterial(
-  map: THREE.Texture,
+  map: THREE.Texture | null,
   options: PaintedOptions = {},
 ): THREE.MeshToonMaterial {
   const material = new THREE.MeshToonMaterial({ map, gradientMap: getGradientTexture() });

@@ -4,6 +4,7 @@ import { Layer } from '../core/contracts';
 import type { AssetLibrary } from '../assets/AssetLibrary';
 import { MODELS, type ModelId } from '../assets/manifest';
 import { applyLook, type LookOptions } from '../assets/look/applyLook';
+import { getBlockInkMaterial } from '../assets/look/InkOutline';
 import { createFog, createLightingRig, type LightingRig } from '../assets/look/LightingRig';
 import type { CharacterBody } from '../physics/CharacterBody';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
@@ -339,7 +340,11 @@ export function buildWorld(deps: BuildWorldDeps): SliceWorld {
     };
 
     // The model stays at the view's origin: BlockView owns the transform.
-    const view = new BlockView({ state, model: build('block'), faces: new LetterFaces(letters) });
+    const model = build('block');
+    model.traverse((node) => {
+      if (node instanceof THREE.Mesh && node.userData.isOutline === true) node.material = getBlockInkMaterial();
+    });
+    const view = new BlockView({ state, model, faces: new LetterFaces(letters) });
     scene.add(view.root);
     view.syncFromState();
     blockViews.set(entry.id, view);

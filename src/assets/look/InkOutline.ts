@@ -4,6 +4,8 @@ export interface InkOptions {
   widthPx?: number;
   color?: THREE.ColorRepresentation;
   variation?: number;
+  /** How much of the ink colour shows over the pale base: 1 is the colour as given. */
+  strength?: number;
 }
 
 export interface InkUniforms {
@@ -12,15 +14,38 @@ export interface InkUniforms {
   widthPx: { value: number };
   inkColor: { value: THREE.Color };
   variation: { value: number };
+  strength: { value: number };
 }
 
-const DEFAULTS = { widthPx: 3.4, variation: 0.3 };
+const DEFAULTS = { widthPx: 3.4, variation: 0.3, strength: 0.94 };
 const INK = new THREE.Color(0.13, 0.10, 0.09);
 
 /** Authored at this viewport height; `resolution.y / 800.0` rescales it. */
 const AUTHORED_HEIGHT = 800;
 
+/** One viewport for every ink material, so a resize reaches them all at once. */
+const RESOLUTION = new THREE.Vector2(1, 1);
+
 let sharedInk: THREE.ShaderMaterial | null = null;
+let blockInk: THREE.ShaderMaterial | null = null;
+
+/**
+ * The letter blocks' own ink. The world ink is a mid grey that breaks up in
+ * patches: right for scenery, but round a small dark-framed block it read as a
+ * pale halo, like a badly cut-out sprite. This one is an even dark wood brown,
+ * so where it shows in the creases between the frame rails it reads as a seam.
+ */
+export function getBlockInkMaterial(): THREE.ShaderMaterial {
+  if (blockInk === null) {
+    blockInk = createInkMaterial({
+      color: new THREE.Color(0.085, 0.036, 0.014),
+      variation: 0,
+      strength: 1,
+      widthPx: 2.2,
+    });
+  }
+  return blockInk;
+}
 
 /** One ink material for the whole game: the hulls differ only by geometry. */
 export function getInkMaterial(options: InkOptions = {}): THREE.ShaderMaterial {
@@ -30,10 +55,11 @@ export function getInkMaterial(options: InkOptions = {}): THREE.ShaderMaterial {
 
 export function createInkMaterial(options: InkOptions = {}): THREE.ShaderMaterial {
   const uniforms: InkUniforms = {
-    resolution: { value: new THREE.Vector2(1, 1) },
+    resolution: { value: RESOLUTION },
     widthPx: { value: options.widthPx ?? DEFAULTS.widthPx },
     inkColor: { value: new THREE.Color(options.color ?? INK) },
     variation: { value: options.variation ?? DEFAULTS.variation },
+    strength: { value: options.strength ?? DEFAULTS.strength },
   };
 
   return new THREE.ShaderMaterial({
@@ -81,6 +107,7 @@ void main() {
 
 uniform vec3 inkColor;
 uniform float variation;
+uniform float strength;
 
 varying vec3 vWorldPos;
 
@@ -94,7 +121,7 @@ void main() {
 
   vec3 cell = floor( vWorldPos * 9.0 );
   float wobble = mix( 1.0 - variation, 1.0, hash13( cell ) );
-  vec3 colour = mix( vec3( 0.55, 0.55, 0.52 ), inkColor, 0.94 * wobble );
+  vec3 colour = mix( vec3( 0.55, 0.55, 0.52 ), inkColor, strength * wobble );
 
   gl_FragColor = vec4( colour, 1.0 );
   #include <colorspace_fragment>

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import type { BlockState, Disposable, Updatable } from '../core/contracts';
 import { Bobber } from './Bobber';
-import { FACE_NAMES, LetterFaces } from './LetterFaces';
+import type { LetterFaces } from './LetterFaces';
 import { damp } from '../core/math';
 
-/** Warm gold a focused block's cream face panels are lerped toward. */
+/** Warm gold a focused block's cream face panels are tinted toward. */
 const GOLD = new THREE.Color(1.0, 0.82, 0.3);
 
 /** Fraction of the way to gold applied the instant focus turns on. */
@@ -24,14 +24,6 @@ const HOP_HEIGHT = 0.3;
 const HOP_DURATION = 0.3;
 const HOP_COUNT = 3;
 
-/** A panel material that has a `color` to lerp. */
-type PanelMaterial = THREE.MeshStandardMaterial | THREE.MeshToonMaterial | THREE.MeshBasicMaterial;
-
-interface Panel {
-  mesh: THREE.Mesh;
-  material: PanelMaterial;
-}
-
 export interface BlockViewOptions {
   state: BlockState;
   model: THREE.Object3D;
@@ -50,7 +42,7 @@ export class BlockView implements Updatable, Disposable {
   /** Reaction offset lives here so `root.position` stays the game state. */
   private readonly lift = new THREE.Group();
 
-  /** Model + faces live here so the decals bob with the block. */
+  /** The model lives here so the whole block bobs. */
   private readonly inner = new THREE.Group();
   private readonly bobber: Bobber;
 
@@ -61,11 +53,8 @@ export class BlockView implements Updatable, Disposable {
   private hopDelay = 0;
   private hopTime = 0;
 
-  /** The model's cream face panels, empty when the model has none. */
-  private readonly panels: Panel[];
-
-  /** This block's own copy of the panel material, so focusing it cannot recolour the other blocks. */
-  private readonly material: PanelMaterial | null = null;
+  /** The faces' material when the model has panels to paint, so focus has something to tint. */
+  private readonly material: THREE.MeshToonMaterial | null;
 
   /** The colour the panels had before any focus, to return to. */
   private readonly original = new THREE.Color();
@@ -85,15 +74,10 @@ export class BlockView implements Updatable, Disposable {
     this.root.add(this.lift);
     this.lift.add(this.inner);
     this.inner.add(options.model);
-    this.inner.add(this.faces.group);
 
-    this.panels = findPanels(options.model);
-    if (this.panels.length > 0) {
-      // The model's material is shared by every block, so focus needs a copy of its own.
-      this.material = this.panels[0].material.clone();
-      this.original.copy(this.material.color);
-      for (const panel of this.panels) panel.mesh.material = this.material;
-    }
+    // The faces bring one material per block, so focusing it cannot recolour the others.
+    this.material = this.faces.adopt(options.model) > 0 ? this.faces.material : null;
+    if (this.material) this.original.copy(this.material.color);
 
     this.bobber = new Bobber(this.inner, { amplitude: 0.06, frequency: 1.4, spin: 0 });
     this.bobber.enabled = false;
@@ -195,28 +179,7 @@ export class BlockView implements Updatable, Disposable {
     if (this.disposed) return;
     this.disposed = true;
     this.bobber.dispose();
-    // Only the clone is ours; the model owns its panels' material and LetterFaces owns the decals.
-    if (this.material) this.material.dispose();
+    this.faces.dispose();
     this.root.removeFromParent();
   }
-}
-
-/** The named cream panels, searched only in the model so the letter decals are never touched. */
-function findPanels(model: THREE.Object3D): Panel[] {
-  const panels: Panel[] = [];
-  for (const name of FACE_NAMES) {
-    const mesh = model.getObjectByName(name);
-    if (!(mesh instanceof THREE.Mesh)) continue;
-    const material = mesh.material;
-    // An array material has no single colour to lerp.
-    if (Array.isArray(material)) continue;
-    if (
-      material instanceof THREE.MeshStandardMaterial ||
-      material instanceof THREE.MeshToonMaterial ||
-      material instanceof THREE.MeshBasicMaterial
-    ) {
-      panels.push({ mesh, material });
-    }
-  }
-  return panels;
 }

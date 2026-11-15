@@ -1,85 +1,102 @@
 import * as THREE from 'three';
 import type { Disposable } from '../core/contracts';
+import { createPaintedMaterial } from '../assets/look/PaintedMaterial';
 import type { LetterTextureCache } from './LetterTexture';
 
 export const FACE_NAMES = ['Front', 'Right', 'Back', 'Left', 'Top'] as const;
 export type FaceName = (typeof FACE_NAMES)[number];
 
-export interface FacePlacement {
-  position: [number, number, number];
-  /** Euler XYZ, radians. */
-  rotation: [number, number, number];
+/** Block-space axes a face's texture runs along: `u` to the reader's right, `v` up the letter. */
+interface FaceAxes {
+  u: 'x' | 'z';
+  uSign: 1 | -1;
+  v: 'y' | 'z';
+  vSign: 1 | -1;
 }
 
-export interface FacePlacementOptions {
-  /** Distance from the block's centre axis to a face plane, measured on the model. */
-  half?: number;
-  /** Height of the face centres above the block's bottom centre. */
-  centreY?: number;
-  /** How far proud of the face the decal sits, to avoid z-fighting. */
-  lift?: number;
+/**
+ * Each face is read from outside the block, so `u` is the reader's right hand
+ * there. The top's letter stands toward -Z, so it reads upright to a viewer on
+ * the +Z side looking down.
+ */
+const FACE_AXES: Record<FaceName, FaceAxes> = {
+  Front: { u: 'x', uSign: 1, v: 'y', vSign: 1 },
+  Right: { u: 'z', uSign: -1, v: 'y', vSign: 1 },
+  Back: { u: 'x', uSign: -1, v: 'y', vSign: 1 },
+  Left: { u: 'z', uSign: 1, v: 'y', vSign: 1 },
+  Top: { u: 'x', uSign: 1, v: 'z', vSign: -1 },
+};
+
+const COMPONENT = { x: 0, y: 1, z: 2 } as const;
+
+/**
+ * Lays a panel's texture across its own bounds, flat along the face. The
+ * panels are modelled without UVs, and the geometry is shared by every copy of
+ * the block, so this is written once and marked.
+ */
+export function projectFaceUv(geometry: THREE.BufferGeometry, face: FaceName): void {
+  if (geometry.userData.letterFace === face) return;
+  const position = geometry.getAttribute('position');
+  if (!position) return;
+
+  const axes = FACE_AXES[face];
+  const iu = COMPONENT[axes.u];
+  const iv = COMPONENT[axes.v];
+  let minU = Infinity;
+  let maxU = -Infinity;
+  let minV = Infinity;
+  let maxV = -Infinity;
+  for (let i = 0; i < position.count; i += 1) {
+    const u = position.getComponent(i, iu);
+    const v = position.getComponent(i, iv);
+    if (u < minU) minU = u;
+    if (u > maxU) maxU = u;
+    if (v < minV) minV = v;
+    if (v > maxV) maxV = v;
+  }
+  const spanU = maxU - minU || 1;
+  const spanV = maxV - minV || 1;
+
+  const uv = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i += 1) {
+    const u = (position.getComponent(i, iu) - minU) / spanU;
+    const v = (position.getComponent(i, iv) - minV) / spanV;
+    uv[i * 2] = axes.uSign > 0 ? u : 1 - u;
+    uv[i * 2 + 1] = axes.vSign > 0 ? v : 1 - v;
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geometry.userData.letterFace = face;
 }
 
-const DEFAULT_HALF = 0.4178;
-const DEFAULT_CENTRE_Y = 0.4847;
-const DEFAULT_LIFT = 0.002;
-const DEFAULT_SIZE = 0.62;
-
-/** Where each letter decal sits, in the block's local space (origin at the bottom centre). */
-export function facePlacements(
-  options: FacePlacementOptions = {},
-): Record<FaceName, FacePlacement> {
-  const half = options.half ?? DEFAULT_HALF;
-  const centreY = options.centreY ?? DEFAULT_CENTRE_Y;
-  const lift = options.lift ?? DEFAULT_LIFT;
-  const d = half + lift;
-  return {
-    Front: { position: [0, centreY, d], rotation: [0, 0, 0] },
-    Right: { position: [d, centreY, 0], rotation: [0, Math.PI / 2, 0] },
-    Back: { position: [0, centreY, -d], rotation: [0, Math.PI, 0] },
-    Left: { position: [-d, centreY, 0], rotation: [0, -Math.PI / 2, 0] },
-    // Top's "up" points toward -Z so the letter reads upright to a viewer on
-    // the +Z side looking down.
-    Top: { position: [0, centreY + d, 0], rotation: [-Math.PI / 2, 0, 0] },
-  };
-}
-
-/** The five letter decals, sharing one geometry and one material. */
+/**
+ * The block's five lettered faces. The letter is painted on the model's own
+ * panels rather than laid over them: one material, in the same painted look as
+ * the rest of the block, so the letter is lit, shaded and curved with the wood
+ * and cannot drift off it at any angle.
+ */
 export class LetterFaces implements Disposable {
-  readonly group = new THREE.Group();
+  /** One per block: it carries this block's letter and its focus tint. */
+  readonly material: THREE.MeshToonMaterial;
   private readonly cache: LetterTextureCache;
-  private readonly geometry: THREE.PlaneGeometry;
-  private readonly material: THREE.MeshBasicMaterial;
   private disposed = false;
 
-  constructor(cache: LetterTextureCache, options: { size?: number } = {}) {
-    const size = options.size ?? DEFAULT_SIZE;
+  constructor(cache: LetterTextureCache) {
     this.cache = cache;
-    this.group.name = 'LetterFaces';
-    this.geometry = new THREE.PlaneGeometry(size, size);
-    this.material = new THREE.MeshBasicMaterial({
-      transparent: true,
-      // alphaTest keeps the decals out of the sorted transparent pass.
-      alphaTest: 0.5,
-      depthWrite: false,
-      toneMapped: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
+    this.material = createPaintedMaterial(null);
+    this.material.name = 'LetterFace';
+  }
 
-    const placements = facePlacements();
+  /** Takes over the model's named panels. Returns how many it found. */
+  adopt(model: THREE.Object3D): number {
+    let adopted = 0;
     for (const name of FACE_NAMES) {
-      const mesh = new THREE.Mesh(this.geometry, this.material);
-      mesh.name = name;
-      const placement = placements[name];
-      mesh.position.set(...placement.position);
-      mesh.rotation.set(...placement.rotation);
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      mesh.renderOrder = 1;
-      this.group.add(mesh);
+      const mesh = model.getObjectByName(name);
+      if (!(mesh instanceof THREE.Mesh)) continue;
+      projectFaceUv(mesh.geometry, name);
+      mesh.material = this.material;
+      adopted += 1;
     }
+    return adopted;
   }
 
   setLetter(letter: string): void {
@@ -92,7 +109,6 @@ export class LetterFaces implements Disposable {
     if (this.disposed) return;
     this.disposed = true;
     // The cached textures outlive this instance: they are shared by every block.
-    this.geometry.dispose();
     this.material.dispose();
   }
 }

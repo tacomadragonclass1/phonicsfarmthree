@@ -11,6 +11,9 @@ class FakeCtx implements Ctx2DLike {
   textAlign: CanvasTextAlign = 'start';
   textBaseline: CanvasTextBaseline = 'alphabetic';
   fillStyle = '';
+  globalAlpha = 1;
+
+  fillRect(_x: number, _y: number, _width: number, _height: number): void {}
   fillText(_text: string, _x: number, _y: number): void {}
 }
 
