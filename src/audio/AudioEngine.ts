@@ -13,6 +13,7 @@ export class AudioEngine implements ClipBackend, Disposable {
   private readonly master: GainNode;
   private readonly buffers = new Map<string, AudioBuffer>();
   private disposed = false;
+  private silenced = false;
 
   constructor(context?: AudioContext) {
     this.context = context ?? new AudioContext();
@@ -54,9 +55,15 @@ export class AudioEngine implements ClipBackend, Disposable {
     }
   }
 
+  /** For good: nothing is heard for the rest of the page's life, whatever is pressed. */
+  silence(): void {
+    this.silenced = true;
+    if (this.context.state === 'running') void this.context.suspend();
+  }
+
   /** Call from a user gesture; browsers start the context silent until then. */
   async unlock(): Promise<boolean> {
-    if (this.disposed) return false;
+    if (this.disposed || this.silenced) return false;
     if (this.context.state !== 'running') {
       await this.context.resume();
     }

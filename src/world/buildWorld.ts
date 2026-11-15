@@ -11,10 +11,11 @@ import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { staticFromSpec } from './colliders';
 import {
   ANNETTE, BELL, BLOCKS, PATCHES, PATHS, PEDESTALS, PLAYER_START, PROPS, TERRAIN_TILES,
-  VILLAGE_BELL, VILLAGE_BLOCKS, VILLAGE_FENCE, WORLD_HALF_EXTENT,
+  VILLAGE_BELL, VILLAGE_BLOCKS, VILLAGE_FENCE, WINDMILL_MOUND, WORLD_HALF_EXTENT,
 } from './layout';
 import { BellView } from './BellView';
 import { BlockView } from './BlockView';
+import { raiseMound } from './Mound';
 import { CharacterView } from './CharacterView';
 import { buildFenceMesh, fenceColliders, type FenceParts, type FencePoint } from './Fence';
 import { GateView } from './GateView';
@@ -40,6 +41,9 @@ const BLOCK_HALF = 0.4;
 export function blockColliderCentre(position: Vec3): Vec3 {
   return { x: position.x, y: position.y + BLOCK_HALF, z: position.z };
 }
+
+/** The sails' turn rate, radians a second: one gentle turn in about fourteen seconds. */
+const SAILS_SPEED = 0.45;
 
 /** XZ half extent of a model's collider footprint, the radius footprintY samples at. */
 function footprintRadius(model: ModelId): number {
@@ -132,6 +136,12 @@ export function buildWorld(deps: BuildWorldDeps): SliceWorld {
     object.position.set(tile.x, 0, tile.z);
     // Mirrored so neighbouring tiles' hills meet at the seam.
     object.scale.set(tile.mirrorX ? -1 : 1, 1, tile.mirrorZ ? -1 : 1);
+    // The knoll is raised in the ground itself, before the collider is made
+    // from it, so everything that asks the ground's height finds the mound.
+    object.updateMatrixWorld(true);
+    object.traverse((node) => {
+      if (node instanceof THREE.Mesh) node.geometry = raiseMound(node.geometry, node.matrixWorld, WINDMILL_MOUND);
+    });
     scene.add(object);
     register(tile.id, 'terrain', object, Layer.World);
   }
@@ -152,12 +162,30 @@ export function buildWorld(deps: BuildWorldDeps): SliceWorld {
   addEdge('edge-e', { x: edge, y: 4, z: 0 }, [0.5, 5, edge]);
   addEdge('edge-w', { x: -edge, y: 4, z: 0 }, [0.5, 5, edge]);
 
+  /** Pivots that turn about their own Z, facing the viewer: the windmill's sails. */
+  const turning: THREE.Object3D[] = [];
+
+  /** Hangs the sails on a pivot at their hub, so turning the pivot turns them in place. */
+  function mountSails(sails: THREE.Object3D): THREE.Object3D {
+    const hub = sails.userData.hub as [number, number, number] | undefined;
+    const [x, y, z] = hub ?? [0, 0, 0];
+    const pivot = new THREE.Group();
+    pivot.name = 'SailsPivot';
+    pivot.position.set(x, y, z);
+    sails.parent?.add(pivot);
+    pivot.add(sails);
+    sails.position.set(-x, -y, -z);
+    return pivot;
+  }
+
   function placeStatic(model: ModelId, x: number, z: number, entityId: string, yaw = 0, lift = 0): void {
     const object = build(model);
     object.position.set(x, footprintY(x, z, footprintRadius(model)) + lift, z);
     object.rotation.y = yaw;
     scene.add(object);
     register(entityId, model, object, Layer.World);
+    const sails = object.getObjectByName('Sails');
+    if (sails) turning.push(mountSails(sails));
   }
 
   PROPS.forEach((prop, index) => placeStatic(prop.model, prop.x, prop.z, `${prop.model}-${index}`, prop.yaw ?? 0, prop.lift ?? 0));
@@ -404,6 +432,8 @@ export function buildWorld(deps: BuildWorldDeps): SliceWorld {
     gateView.update(frameDt);
     player.view.update(frameDt);
     annetteView.update(frameDt);
+    // Clockwise to someone facing the mill: a negative turn about the axis that points at them.
+    for (const pivot of turning) pivot.rotation.z -= SAILS_SPEED * frameDt;
   }
 
   return {

@@ -87,6 +87,8 @@ async function boot(): Promise<void> {
     const base = import.meta.env.BASE_URL;
     const library = new AssetLibrary({ baseUrl: base });
     const audio = new AudioEngine();
+    // `?mute` in the address: a silent game, for testing where sound is unwelcome.
+    if (new URLSearchParams(window.location.search).has('mute')) audio.silence();
     const onProgress = (done: number, total: number): void => hud.showLoading(done, total);
 
     const [, physics] = await Promise.all([

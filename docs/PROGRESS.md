@@ -218,3 +218,10 @@ implementation.
 - Consonants are dark ink and vowels red (`LetterTexture`).
 - Lettered faces carry a small warm glow from their own paint, so a face turned from the sun stays cream instead of going grey.
 - World ink is now an even warm brown (`InkOutline` defaults). It had been written as sRGB but read as linear, so it came out a patchy mid grey; Chuck's hat brim showed it worst.
+
+## Village widened to the west
+
+- The fence's west side moved from x -21 to -31.5 (a quarter wider overall). The west places (windmill knoll, cottage lane, workyard, orchard) are set further apart; the green and the gate road are unchanged, and so is the east side, which had no room to grow.
+- The windmill stands on a raised mound with a level top (`WINDMILL_MOUND`, `Mound.ts`). The mound is made by lifting the terrain's own vertices before its collider is built, so the ground, paths, fence and props all follow it. Steepest slope about 20 degrees.
+- The windmill's sails are a node of their own (`tools/split-windmill-sails.py`) and turn clockwise, one turn in about 14 seconds.
+- `?mute` in the address gives a silent game, for testing where sound is unwelcome.

@@ -4,7 +4,7 @@ import { AssetLibrary, type GltfLoaderLike } from '../src/assets/AssetLibrary';
 import { MODELS, type ModelId } from '../src/assets/manifest';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { LetterTextureCache, type CanvasLike, type Ctx2DLike } from '../src/world/LetterTexture';
-import { BELL, BLOCKS, PEDESTALS, PROPS, TERRAIN_TILES, VILLAGE_BELL, VILLAGE_BLOCKS, VILLAGE_FENCE } from '../src/world/layout';
+import { BELL, BLOCKS, PEDESTALS, PROPS, TERRAIN_TILES, VILLAGE_BELL, VILLAGE_BLOCKS, VILLAGE_FENCE, WINDMILL_MOUND } from '../src/world/layout';
 import { blockColliderCentre, buildWorld, PEDESTAL, type SliceWorld } from '../src/world/buildWorld';
 
 const DT = 1 / 60;
@@ -142,12 +142,14 @@ describe('buildWorld', () => {
     expect(scene.fog).toBeInstanceOf(THREE.FogExp2);
   });
 
-  it('puts each block root at its state position on the flat ground', async () => {
+  it('puts each block root at its state position on the ground', async () => {
     const { world } = await setup();
     for (const block of world.blocks) {
       const view = world.blockViews.get(block.id);
       if (!view) throw new Error(`no view for ${block.id}`);
-      expect(block.position.y).toBe(0);
+      // Flat ground, except where the windmill's mound has lifted it.
+      expect(block.position.y).toBeGreaterThanOrEqual(0);
+      expect(block.position.y).toBeLessThanOrEqual(WINDMILL_MOUND.height);
       expect(view.root.position.x).toBeCloseTo(block.position.x, 10);
       expect(view.root.position.y).toBeCloseTo(block.position.y, 10);
       expect(view.root.position.z).toBeCloseTo(block.position.z, 10);

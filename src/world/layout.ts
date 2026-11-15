@@ -1,4 +1,5 @@
 import type { ModelId } from '../assets/manifest';
+import type { MoundSpec } from './Mound';
 
 /**
  * Where everything in the village stands. Pure data, owned by the architect.
@@ -52,7 +53,8 @@ const DEG = Math.PI / 180;
  */
 export const VILLAGE_FENCE = {
   /** Corners of the fenced rectangle. */
-  west: -21,
+  /** The west end is half as long again as the east: the village grew that way. */
+  west: -31.5,
   east: 21,
   north: 4,
   south: 36,
@@ -61,19 +63,30 @@ export const VILLAGE_FENCE = {
 } as const;
 
 /**
+ * The knoll the windmill stands on. The modelled ground only has a low hump
+ * here, and a building set on a hump is half buried, so the game raises a
+ * mound with a level top. The slope is about 20 degrees at its steepest, well
+ * inside what Chuck can climb.
+ */
+export const WINDMILL_MOUND: MoundSpec = { x: -20.5, z: 12.6, height: 1.3, topRadius: 4.4, outerRadius: 9.6 };
+
+/**
  * THE FLOOR PLAN. One long view runs up the middle: Chuck's welcome circle in the
  * south, the green with the bell, the gate road between the bookshop and the
  * clock house, and the arch over the gate. Everything else hangs off that line
  * as a place with its own job, so a letter is always "at" somewhere a child can name:
  *
  *   north        MARKET STREET   bakery, bookshop | road | clock house, flower shop
- *   north-west   WINDMILL KNOLL  the one rise in the village, so the mill stands on it
+ *   north-west   WINDMILL KNOLL  the one rise in the village: a flat-topped mound the mill stands on
  *   north-east   THE GROVE       big trees and a bench in the shade
  *   middle       THE GREEN       bell, benches facing it, two market stalls, lamps
  *   west         COTTAGE LANE    cottage with a front garden, the well
  *   south-west   WORKYARD        workshop, woodshed, barrels and crates; then the ORCHARD
  *   east         THE FARM        crop rows with their scarecrow, hay
  *   south-east   THE POND        ducks, reeds, a bench, the mushroom ring
+ *
+ * The west side is the roomy one. The middle (the green, the gate road) is
+ * symmetrical and stays tight; the places west of it are set well apart.
  *
  * Static scenery. Ids are generated as `<model>-<index in this list>`.
  */
@@ -83,24 +96,24 @@ export const PROPS: readonly PropPlacement[] = [
   { model: 'bunting', x: 0, z: 10.9, lift: 0.75 },
 
   // --- Market Street: fronts face the green (and the camera).
-  { model: 'bakery', x: -8.2, z: 8.6, yaw: 6 * DEG },
+  { model: 'bakery', x: -9.6, z: 8.6, yaw: 6 * DEG },
   { model: 'bookshop', x: -4, z: 8.4 },
   { model: 'clockHouse', x: 3.6, z: 8.4 },
   { model: 'flowerShop', x: 8.6, z: 8.8, yaw: -6 * DEG },
   // Parked outside the bakery.
-  { model: 'handcart', x: -10.1, z: 11.1, yaw: 12 * DEG },
-  { model: 'planter', x: -6.1, z: 11.1 },
+  { model: 'handcart', x: -11.8, z: 11.1, yaw: 12 * DEG },
+  { model: 'planter', x: -6.9, z: 11.1 },
   { model: 'planter', x: 6.4, z: 11.1 },
   { model: 'planter', x: 10.8, z: 11.2 },
   { model: 'lampPost', x: -1.9, z: 10.9 },
   { model: 'lampPost', x: 1.9, z: 10.9, yaw: 180 * DEG },
 
   // --- Windmill Knoll.
-  { model: 'windmill', x: -15, z: 11.2, yaw: 28 * DEG },
-  { model: 'hayBales', x: -18.2, z: 15.4, yaw: 70 * DEG },
-  { model: 'tree', x: -19, z: 7 },
-  { model: 'bush', x: -11.8, z: 6.3 },
-  { model: 'bush', x: -18.6, z: 11.6 },
+  { model: 'windmill', x: WINDMILL_MOUND.x, z: WINDMILL_MOUND.z, yaw: 28 * DEG },
+  { model: 'hayBales', x: -29, z: 16.4, yaw: 70 * DEG },
+  { model: 'tree', x: -28.6, z: 7 },
+  { model: 'bush', x: -14.6, z: 6.3 },
+  { model: 'bush', x: -29.4, z: 11 },
 
   // --- The Grove.
   { model: 'tree', x: 14.2, z: 6.8 },
@@ -129,30 +142,31 @@ export const PROPS: readonly PropPlacement[] = [
   { model: 'fingerpost', x: -2.3, z: 32.7 },
 
   // --- Cottage Lane.
-  { model: 'cottage', x: -16.5, z: 20.5, yaw: 90 * DEG },
-  { model: 'planter', x: -14, z: 18.9 },
-  { model: 'planter', x: -14, z: 22.1 },
-  { model: 'flowerBed', x: -12.2, z: 17.9 },
-  { model: 'flowerBed', x: -12.2, z: 23 },
-  { model: 'well', x: -8.8, z: 22.4 },
-  { model: 'treeB', x: -18.8, z: 17.2 },
-  { model: 'bush', x: -15.6, z: 24.2 },
+  // The garden is all on the south side of the lane: north of it the ground climbs to the knoll.
+  { model: 'cottage', x: -25, z: 22.5, yaw: 90 * DEG },
+  { model: 'planter', x: -22.5, z: 20.9 },
+  { model: 'planter', x: -22.5, z: 24.1 },
+  { model: 'flowerBed', x: -20.2, z: 25 },
+  { model: 'flowerBed', x: -16.6, z: 25 },
+  { model: 'well', x: -12.6, z: 23.4 },
+  { model: 'treeB', x: -29, z: 19.6 },
+  { model: 'bush', x: -28.6, z: 23.6 },
 
   // --- The Workyard.
-  { model: 'workshop', x: -16.2, z: 29, yaw: 90 * DEG },
-  { model: 'woodshed', x: -14.4, z: 33.9 },
-  { model: 'barrel', x: -13.7, z: 26.3 },
-  { model: 'barrel', x: -12.9, z: 26.9 },
-  { model: 'crates', x: -11.6, z: 31.2, yaw: 40 * DEG },
-  { model: 'tree', x: -19.4, z: 25 },
+  { model: 'workshop', x: -25, z: 29.6, yaw: 90 * DEG },
+  { model: 'woodshed', x: -21.6, z: 33.9 },
+  { model: 'barrel', x: -22.5, z: 26.9 },
+  { model: 'barrel', x: -21.6, z: 27.5 },
+  { model: 'crates', x: -18.6, z: 31.4, yaw: 40 * DEG },
+  { model: 'tree', x: -29.2, z: 26.2 },
 
   // --- The Orchard: four fruit trees in a square, baskets under them.
-  { model: 'treeB', x: -8.8, z: 30.2 },
-  { model: 'treeB', x: -5.2, z: 30.2 },
-  { model: 'treeB', x: -8.8, z: 34 },
-  { model: 'treeB', x: -5.2, z: 34 },
-  { model: 'appleBasket', x: -7.9, z: 32.9 },
-  { model: 'appleBasket', x: -4.4, z: 31.2, yaw: 120 * DEG },
+  { model: 'treeB', x: -13.6, z: 30 },
+  { model: 'treeB', x: -8.8, z: 30 },
+  { model: 'treeB', x: -13.6, z: 34.2 },
+  { model: 'treeB', x: -8.8, z: 34.2 },
+  { model: 'appleBasket', x: -12.4, z: 33 },
+  { model: 'appleBasket', x: -7.8, z: 31.1, yaw: 120 * DEG },
 
   // --- The Farm.
   { model: 'cropGarden', x: 13, z: 17.6 },
@@ -227,24 +241,24 @@ export const VILLAGE_BELL = { x: 0, z: 20 } as const;
  * people reading this file; the game does not use it.
  */
 export const VILLAGE_BLOCKS: readonly { id: string; letter: string; x: number; z: number; place: string }[] = [
-  { id: 'find-a', letter: 'a', x: -6.3, z: 33.4, place: 'in the orchard, by the apple basket' },
-  { id: 'find-b', letter: 'b', x: -8.1, z: 11.7, place: 'bakery doorstep' },
+  { id: 'find-a', letter: 'a', x: -10.4, z: 33.4, place: 'in the orchard, by the apple basket' },
+  { id: 'find-b', letter: 'b', x: -9.5, z: 11.7, place: 'bakery doorstep' },
   { id: 'find-c', letter: 'c', x: 3.6, z: 11.3, place: 'clock house doorstep' },
   { id: 'find-d', letter: 'd', x: 13.6, z: 31, place: 'at the duck pond' },
   { id: 'find-e', letter: 'e', x: 5.6, z: 24, place: 'at the end of the east bench on the green' },
   { id: 'find-f', letter: 'f', x: 8.6, z: 11.9, place: 'flower shop doorstep' },
-  { id: 'find-g', letter: 'g', x: -10.2, z: 21.3, place: 'in the cottage garden' },
+  { id: 'find-g', letter: 'g', x: -18.4, z: 23.6, place: 'in the cottage garden, by the flower beds' },
   { id: 'find-h', letter: 'h', x: 15.4, z: 22.6, place: 'by the hay bales' },
   { id: 'find-i', letter: 'i', x: 17.2, z: 33, place: 'inside the mushroom ring' },
-  { id: 'find-j', letter: 'j', x: -7.4, z: 23.6, place: 'by the well' },
+  { id: 'find-j', letter: 'j', x: -10.8, z: 24.4, place: 'by the well' },
   { id: 'find-n', letter: 'n', x: -4, z: 11.5, place: 'bookshop doorstep' },
-  { id: 'find-o', letter: 'o', x: -12.8, z: 29.9, place: 'workshop door' },
+  { id: 'find-o', letter: 'o', x: -21.4, z: 30.4, place: 'workshop door' },
   { id: 'find-p', letter: 'p', x: 8.6, z: 29.7, place: 'by the pond bench' },
   { id: 'find-r', letter: 'r', x: -5.6, z: 17.5, place: 'at the west market stall' },
   { id: 'find-s', letter: 's', x: 17.2, z: 16.4, place: 'by the scarecrow in the crop garden' },
   { id: 'find-t', letter: 't', x: 16.2, z: 9.4, place: 'under the trees in the grove' },
   { id: 'find-u', letter: 'u', x: 5.6, z: 17.5, place: 'under the awning of the east market stall' },
-  { id: 'find-w', letter: 'w', x: -12.6, z: 15.6, place: 'windmill door' },
+  { id: 'find-w', letter: 'w', x: -18.8, z: 15.8, place: 'windmill door, on top of the knoll' },
 ];
 
 /**
@@ -264,19 +278,19 @@ export const PATHS: readonly {
   { name: 'the gate to the word stumps', width: 2, points: [{ x: 0, z: 3.6 }, { x: 0, z: 0 }, { x: 0, z: -5.5 }] },
   { name: 'the green south to the welcome circle', width: 2, points: [{ x: 0, z: 22.6 }, { x: 0, z: 27 }, { x: 0, z: 30.4 }] },
   { name: 'market street', surface: 'cobble', width: 2, points: [
-    { x: -9.6, z: 12.8 }, { x: -4, z: 12.6 }, { x: 0, z: 12.6 }, { x: 3.6, z: 12.6 }, { x: 10.4, z: 12.8 },
+    { x: -11.2, z: 12.8 }, { x: -4, z: 12.6 }, { x: 0, z: 12.6 }, { x: 3.6, z: 12.6 }, { x: 10.4, z: 12.8 },
   ] },
-  { name: 'bakery door', surface: 'cobble', width: 1.4, points: [{ x: -8.2, z: 12.8 }, { x: -8.2, z: 10.9 }] },
+  { name: 'bakery door', surface: 'cobble', width: 1.4, points: [{ x: -9.6, z: 12.8 }, { x: -9.6, z: 10.9 }] },
   { name: 'bookshop door', surface: 'cobble', width: 1.4, points: [{ x: -4, z: 12.6 }, { x: -4, z: 10.8 }] },
   { name: 'clock house door', surface: 'cobble', width: 1.4, points: [{ x: 3.6, z: 12.6 }, { x: 3.6, z: 10.6 }] },
   { name: 'flower shop door', surface: 'cobble', width: 1.4, points: [{ x: 8.6, z: 12.8 }, { x: 8.6, z: 11.2 }] },
-  { name: 'up the knoll to the windmill', width: 1.4, points: [{ x: -9.6, z: 12.8 }, { x: -11.4, z: 13.9 }, { x: -12.8, z: 14.4 }] },
+  { name: 'up the knoll to the windmill', width: 1.4, points: [{ x: -11.2, z: 12.8 }, { x: -14.4, z: 14.4 }, { x: -17.6, z: 15.4 }] },
   { name: 'into the grove', width: 1.3, points: [{ x: 10.4, z: 12.8 }, { x: 13.2, z: 11.2 }, { x: 15.2, z: 9.8 }] },
-  { name: 'cottage lane', width: 1.4, points: [{ x: -2.4, z: 20.3 }, { x: -8, z: 19.6 }, { x: -14, z: 20.5 }] },
-  { name: 'to the workyard', width: 1.4, points: [{ x: -1.6, z: 21.9 }, { x: -7.5, z: 26.6 }, { x: -13.9, z: 28.9 }] },
+  { name: 'cottage lane', width: 1.4, points: [{ x: -2.4, z: 20.3 }, { x: -11.6, z: 21 }, { x: -22.4, z: 22.5 }] },
+  { name: 'to the workyard', width: 1.4, points: [{ x: -1.6, z: 21.9 }, { x: -10.5, z: 27.2 }, { x: -22.6, z: 29.6 }] },
   { name: 'to the farm', width: 1.4, points: [{ x: 2.4, z: 19.7 }, { x: 7.5, z: 18.9 }, { x: 11.3, z: 18 }] },
   { name: 'to the pond', width: 1.4, points: [{ x: 1.6, z: 21.9 }, { x: 5.4, z: 26 }, { x: 8.2, z: 26.6 }] },
-  { name: 'into the orchard', width: 1.3, points: [{ x: -1.2, z: 31.6 }, { x: -4, z: 32.3 }, { x: -6.8, z: 32.1 }] },
+  { name: 'into the orchard', width: 1.3, points: [{ x: -1.2, z: 31.6 }, { x: -6, z: 32.3 }, { x: -11.2, z: 32.1 }] },
 ];
 
 /** Round patches of bare ground: the green's centre, Chuck's welcome circle, the word clearing. */
