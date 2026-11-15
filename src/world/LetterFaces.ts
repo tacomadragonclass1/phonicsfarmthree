@@ -27,6 +27,9 @@ const FACE_AXES: Record<FaceName, FaceAxes> = {
   Top: { u: 'x', uSign: 1, v: 'z', vSign: -1 },
 };
 
+/** Warm fill added to every lettered face, scaled by its own paint. */
+const SHADE_WARMTH = new THREE.Color(0.14, 0.085, 0.03);
+
 const COMPONENT = { x: 0, y: 1, z: 2 } as const;
 
 /**
@@ -84,6 +87,9 @@ export class LetterFaces implements Disposable {
     this.cache = cache;
     this.material = createPaintedMaterial(null);
     this.material.name = 'LetterFace';
+    // A face turned from the sun is lit by the sky alone and goes a cool grey.
+    // A little of the face's own paint glowing warm keeps the cream cream.
+    this.material.emissive.copy(SHADE_WARMTH);
   }
 
   /** Takes over the model's named panels. Returns how many it found. */
@@ -101,6 +107,8 @@ export class LetterFaces implements Disposable {
 
   setLetter(letter: string): void {
     this.material.map = this.cache.get(letter);
+    // The glow follows the paint, so the letter itself stays dark.
+    this.material.emissiveMap = this.material.map;
     // A null-to-texture map change needs the shader recompiled.
     this.material.needsUpdate = true;
   }

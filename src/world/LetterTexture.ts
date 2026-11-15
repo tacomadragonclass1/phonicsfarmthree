@@ -26,13 +26,22 @@ export interface LetterTextureOptions {
   fontFamily?: string;
   fontWeight?: number;
   size?: number;
+  /** Ink for the consonants. */
   ink?: string;
+  /** Ink for a, e, i, o and u. */
+  vowelInk?: string;
 }
 
 const DEFAULT_FAMILY = 'Fredoka';
 const DEFAULT_WEIGHT = 600;
 const DEFAULT_SIZE = 384;
-const DEFAULT_INK = '#2a211c';
+/**
+ * Montessori's convention: consonants red, vowels blue. Both are deep enough to
+ * read on the cream and on the gold a focused block turns.
+ */
+const DEFAULT_INK = '#a82a22';
+const DEFAULT_VOWEL_INK = '#1c4a9a';
+const VOWELS = 'aeiou';
 
 /** The panel's cream paint. The texture is the whole face, so it carries the ground colour too. */
 export const PANEL_CREAM = '#f6ecd6';
@@ -69,6 +78,7 @@ export class LetterTextureCache implements Disposable {
   private readonly fontWeight: number;
   private readonly size: number;
   private readonly ink: string;
+  private readonly vowelInk: string;
   private readonly textures = new Map<string, THREE.CanvasTexture<CanvasLike>>();
   private disposed = false;
 
@@ -78,6 +88,7 @@ export class LetterTextureCache implements Disposable {
     this.fontWeight = options.fontWeight ?? DEFAULT_WEIGHT;
     this.size = options.size ?? DEFAULT_SIZE;
     this.ink = options.ink ?? DEFAULT_INK;
+    this.vowelInk = options.vowelInk ?? DEFAULT_VOWEL_INK;
   }
 
   get(letter: string): THREE.CanvasTexture<CanvasLike> {
@@ -119,7 +130,7 @@ export class LetterTextureCache implements Disposable {
     // catching the light: the letter looks pressed into the wood, then painted.
     ctx.fillStyle = LIP;
     ctx.fillText(key, x + LIP_OFFSET * size, y + LIP_OFFSET * size);
-    ctx.fillStyle = this.ink;
+    ctx.fillStyle = VOWELS.includes(key) ? this.vowelInk : this.ink;
     ctx.fillText(key, x, y);
 
     const texture = new THREE.CanvasTexture<CanvasLike>(canvas);

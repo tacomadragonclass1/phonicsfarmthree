@@ -88,7 +88,7 @@ describe('LetterTextureCache', () => {
     cache.get('a');
     expect(canvases).toHaveLength(1);
     // The pale lip, then the ink over it.
-    expect(canvases[0].ctx.calls.map((call) => call.fillStyle)).toEqual(['#fffdf6', '#2a211c']);
+    expect(canvases[0].ctx.calls.map((call) => call.fillStyle)).toEqual(['#fffdf6', '#1c4a9a']);
   });
 
   it('presses the lip down and to the right of the ink', () => {
@@ -114,7 +114,10 @@ describe('LetterTextureCache', () => {
     expect(call.font).toContain('Fredoka');
     expect(call.textAlign).toBe('center');
     expect(call.textBaseline).toBe('alphabetic');
-    expect(call.fillStyle).toBe('#2a211c');
+    // A vowel: blue. Consonants are red.
+    expect(call.fillStyle).toBe('#1c4a9a');
+    cache.get('b');
+    expect(callFor(canvases, 'b').fillStyle).toBe('#a82a22');
   });
 
   it('keeps one baseline for every letter so ascenders and descenders line up', () => {
@@ -246,6 +249,13 @@ describe('LetterFaces', () => {
     const bare = new THREE.Group();
     bare.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
     expect(faces.adopt(bare)).toBe(0);
+  });
+
+  it('warms the face with its own paint, so the letter stays dark', () => {
+    const { faces } = makeFaces();
+    faces.setLetter('a');
+    expect(faces.material.emissive.r).toBeGreaterThan(faces.material.emissive.b);
+    expect(faces.material.emissiveMap).toBe(faces.material.map);
   });
 
   it('gives each block its own material', () => {
