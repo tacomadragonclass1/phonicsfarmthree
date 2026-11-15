@@ -88,7 +88,7 @@ describe('LetterTextureCache', () => {
     cache.get('a');
     expect(canvases).toHaveLength(1);
     // The pale lip, then the ink over it.
-    expect(canvases[0].ctx.calls.map((call) => call.fillStyle)).toEqual(['#fffdf6', '#1c4a9a']);
+    expect(canvases[0].ctx.calls.map((call) => call.fillStyle)).toEqual(['#fffdf6', '#b3261e']);
   });
 
   it('presses the lip down and to the right of the ink', () => {
@@ -114,10 +114,10 @@ describe('LetterTextureCache', () => {
     expect(call.font).toContain('Fredoka');
     expect(call.textAlign).toBe('center');
     expect(call.textBaseline).toBe('alphabetic');
-    // A vowel: blue. Consonants are red.
-    expect(call.fillStyle).toBe('#1c4a9a');
+    // A vowel: red. Consonants are dark ink.
+    expect(call.fillStyle).toBe('#b3261e');
     cache.get('b');
-    expect(callFor(canvases, 'b').fillStyle).toBe('#a82a22');
+    expect(callFor(canvases, 'b').fillStyle).toBe('#2a211c');
   });
 
   it('keeps one baseline for every letter so ascenders and descenders line up', () => {

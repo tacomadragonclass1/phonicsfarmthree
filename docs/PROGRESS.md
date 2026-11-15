@@ -215,6 +215,6 @@ implementation.
 - The letters are now painted on the block's own panels (`LetterFaces.adopt`), in the same painted look as the wood. Before, each letter was an unlit cut-out plane hovering 7 mm off the side panels and 9 cm above the top one, which is why it slid about at an angle.
 - `LetterTexture` draws the whole face: cream ground, paint worn toward the rim, the letter with a pale lip so it reads as pressed in. About a sixth larger than before.
 - Blocks have their own ink (`getBlockInkMaterial`): an even wood brown. The world ink is a patchy mid grey, which showed round the blocks as a pale halo. The world ink itself is unchanged.
-- Letters are coloured the Montessori way: consonants red, vowels blue (`LetterTexture`).
+- Consonants are dark ink and vowels red (`LetterTexture`).
 - Lettered faces carry a small warm glow from their own paint, so a face turned from the sun stays cream instead of going grey.
 - World ink is now an even warm brown (`InkOutline` defaults). It had been written as sRGB but read as linear, so it came out a patchy mid grey; Chuck's hat brim showed it worst.

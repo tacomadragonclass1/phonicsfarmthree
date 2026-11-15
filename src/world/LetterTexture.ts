@@ -36,11 +36,11 @@ const DEFAULT_FAMILY = 'Fredoka';
 const DEFAULT_WEIGHT = 600;
 const DEFAULT_SIZE = 384;
 /**
- * Montessori's convention: consonants red, vowels blue. Both are deep enough to
- * read on the cream and on the gold a focused block turns.
+ * Consonants in dark ink, vowels in red, so the vowel is the one that stands
+ * out in a word. Both read on the cream and on the gold a focused block turns.
  */
-const DEFAULT_INK = '#a82a22';
-const DEFAULT_VOWEL_INK = '#1c4a9a';
+const DEFAULT_INK = '#2a211c';
+const DEFAULT_VOWEL_INK = '#b3261e';
 const VOWELS = 'aeiou';
 
 /** The panel's cream paint. The texture is the whole face, so it carries the ground colour too. */
