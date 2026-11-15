@@ -227,6 +227,87 @@ export const MODELS = {
     blocksCamera: true,
     castsShadow: true,
   },
+  // --- The village kit: built by tools/blender/make_village_kit.py. Colliders from the mesh bounds.
+  lampPost: {
+    url: 'assets/models/kit/lamp_post.glb',
+    clips: [],
+    collider: { kind: 'cylinder', radius: 0.2, height: 2.4, offset: [0, 1.2, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  marketStall: {
+    url: 'assets/models/kit/market_stall.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [1.38, 1.12, 0.82], offset: [0, 1.12, 0.04] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  barrel: {
+    url: 'assets/models/kit/barrel.glb',
+    clips: [],
+    collider: { kind: 'cylinder', radius: 0.38, height: 0.91, offset: [0, 0.455, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  crates: {
+    url: 'assets/models/kit/crates.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [0.76, 0.62, 0.47], offset: [0.05, 0.62, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  hayBales: {
+    url: 'assets/models/kit/hay_bales.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [1.2, 0.56, 0.86], offset: [0.05, 0.56, 0.21] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  pond: {
+    url: 'assets/models/kit/pond.glb',
+    clips: [],
+    // Taller than a jump, so nobody ends up standing on the water.
+    collider: { kind: 'box', halfExtents: [3.3, 0.75, 2.4], offset: [0, 0.75, 0] },
+    blocksCamera: false,
+    castsShadow: false,
+  },
+  gateArch: {
+    url: 'assets/models/kit/gate_arch.glb',
+    clips: [],
+    // Its posts stand on the fence line, which is already solid.
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  flowerBed: {
+    url: 'assets/models/kit/flower_bed.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [1.28, 0.3, 0.63], offset: [0, 0.3, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  appleBasket: {
+    url: 'assets/models/kit/apple_basket.glb',
+    clips: [],
+    collider: { kind: 'cylinder', radius: 0.44, height: 0.6, offset: [0, 0.3, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  // --- Original models that were not placed until the village was laid out again.
+  cropGarden: {
+    url: 'assets/models/foundation_garden.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  bunting: {
+    url: 'assets/models/village/bunting.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: false,
+  },
 } as const satisfies Record<string, ModelEntry>;
 
 export type ModelId = keyof typeof MODELS;

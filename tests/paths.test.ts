@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { buildPathGeometry, createPathTexture, PATH_LIFT } from '../src/world/Paths';
+import { MODELS } from '../src/assets/manifest';
 import { PATCHES, PATHS, PROPS, VILLAGE_BLOCKS, VILLAGE_FENCE } from '../src/world/layout';
 
 const slope = (x: number, z: number): number => 0.1 * x + 0.05 * z;
@@ -102,8 +103,9 @@ describe('the layout of paths and letters', () => {
     });
   });
 
-  it('no tree, bush or bench stands on a path', () => {
-    const solid = PROPS.filter((prop) => !['blossom', 'mushrooms'].includes(prop.model));
+  it('nothing solid stands on a path', () => {
+    // Only what Chuck would walk into: an arch over the path or flowers beside it are not in the way.
+    const solid = PROPS.filter((prop) => MODELS[prop.model].collider.kind !== 'none');
     for (const path of PATHS) {
       const curve = new THREE.CatmullRomCurve3(
         path.points.map((point) => new THREE.Vector3(point.x, 0, point.z)), false, 'centripetal');

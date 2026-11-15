@@ -152,6 +152,27 @@ game picks a take at random, never the same one twice running. She also
 repeats her request, unasked, when Chuck comes back to her empty-handed after
 at least 20 seconds more than 7 m away. Not heard by the author: all sound.
 
+## Phoneme Village relaid (2026-11-14)
+
+The alpha village had everything pushed to the fence, one hub with spokes, and
+scenery spread evenly. It is now laid out as named places along one long view
+(welcome circle, green and bell, gate road between bookshop and clock house,
+arch over the gate): Market Street, Windmill Knoll (the mill stands on the
+village's one rise), the Grove, the Green, Cottage Lane, the Workyard, the
+Orchard, the Farm and the Pond. Each of the 18 letters is at a place a child
+can name; the plan is written out at the top of `PROPS` in `layout.ts`.
+
+New models, built in Blender by `tools/blender/make_village_kit.py` from a
+shared painted atlas (`make_atlas.py`): lamp post, market stall, barrel, crates,
+hay bales, pond with duck and reeds, gate arch, flower bed, apple basket (and a
+scarecrow that is built but not placed: the crop garden has its own). Two
+original models are placed for the first time: the crop garden and the bunting.
+The fence itself is unchanged; the gate gained the arch.
+
+Seen in the browser: the first view, each district from above and at ground
+level, and all 18 letters lighting up as reachable. Not checked: frame rate with
+the extra models, Annette's whole walk on her new route, anything by ear.
+
 ## Written by the architect (not delegated)
 
 Docs, briefs, `AGENTS.md`, `opencode.json`, `package.json`, `tsconfig.json`,

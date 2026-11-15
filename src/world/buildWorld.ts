@@ -25,8 +25,12 @@ import { PedestalView } from './PedestalView';
 /** Stump size, measured on the models: post + cap. */
 export const PEDESTAL = { radius: 0.69, height: 0.61 } as const;
 
-/** Half the height of the pickets: what the camera may not pass through. */
-const FENCE_CAMERA_HALF_HEIGHT = 0.65;
+/**
+ * Half the height of the band of fence the camera may not pass through. Lower than
+ * the pickets on purpose: where the ground rises to the fence (the south corners),
+ * a full-height band reached up into the ordinary view and pulled the camera in.
+ */
+const FENCE_CAMERA_HALF_HEIGHT = 0.45;
 
 /** Block half extent, the same as MODELS.block.collider. */
 const BLOCK_HALF = 0.4;
@@ -147,15 +151,15 @@ export function buildWorld(deps: BuildWorldDeps): SliceWorld {
   addEdge('edge-e', { x: edge, y: 4, z: 0 }, [0.5, 5, edge]);
   addEdge('edge-w', { x: -edge, y: 4, z: 0 }, [0.5, 5, edge]);
 
-  function placeStatic(model: ModelId, x: number, z: number, entityId: string, yaw = 0): void {
+  function placeStatic(model: ModelId, x: number, z: number, entityId: string, yaw = 0, lift = 0): void {
     const object = build(model);
-    object.position.set(x, footprintY(x, z, footprintRadius(model)), z);
+    object.position.set(x, footprintY(x, z, footprintRadius(model)) + lift, z);
     object.rotation.y = yaw;
     scene.add(object);
     register(entityId, model, object, Layer.World);
   }
 
-  PROPS.forEach((prop, index) => placeStatic(prop.model, prop.x, prop.z, `${prop.model}-${index}`, prop.yaw ?? 0));
+  PROPS.forEach((prop, index) => placeStatic(prop.model, prop.x, prop.z, `${prop.model}-${index}`, prop.yaw ?? 0, prop.lift ?? 0));
 
   const fence = VILLAGE_FENCE;
   const gateLayout = fence.gate;
