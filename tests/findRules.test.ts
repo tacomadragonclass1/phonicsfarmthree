@@ -247,4 +247,23 @@ describe('FindRules', () => {
     expect(rules.wanted).toBe('a');
     expect(events.at(-1)).toEqual({ event: 'asked', payload: { letter: 'a' } });
   });
+
+  it('with several takes of a line it never plays the same take twice running', () => {
+    const blocks = [makeBlock('s', 's'), makeBlock('a', 'a')];
+    const sound = new FakeSound();
+    let n = 0;
+    const rules = new FindRules({
+      blocks,
+      sound,
+      carried: () => null,
+      random: () => ((n++ * 7) % 10) / 10,
+      askKeys: ['ask1', 'ask2', 'ask3'],
+      praiseKeys: ['good1', 'good2', 'good3'],
+    });
+    rules.begin();
+    for (let i = 0; i < 30; i++) rules.remind();
+    const asks = sound.played.map((keys) => keys[0]);
+    expect(new Set(asks)).toEqual(new Set(['ask1', 'ask2', 'ask3']));
+    for (let i = 1; i < asks.length; i++) expect(asks[i]).not.toBe(asks[i - 1]);
+  });
 });

@@ -15,9 +15,12 @@ export interface FindRulesOptions {
   carried: () => BlockState | null;
   /** Returns a number in [0, 1). Default Math.random. */
   random?: () => number;
-  /** Sound keys. */
-  askKey?: string;
-  praiseKey?: string;
+  /**
+   * Sound keys. Each is one or more takes of the same line; with several, one is
+   * picked at random each time, never the same take twice running.
+   */
+  askKeys?: readonly string[];
+  praiseKeys?: readonly string[];
 }
 
 /**
@@ -32,8 +35,10 @@ export class FindRules implements EventSource<FindEvents> {
   private readonly sound: SoundPlayer;
   private readonly carriedFn: () => BlockState | null;
   private readonly random: () => number;
-  private readonly askKey: string;
-  private readonly praiseKey: string;
+  private readonly askKeys: readonly string[];
+  private readonly praiseKeys: readonly string[];
+  private lastAsk: string | null = null;
+  private lastPraise: string | null = null;
   private readonly emitter = new Emitter<FindEvents>();
 
   /** The letter she is waiting for, or null before the first request. */
@@ -48,8 +53,8 @@ export class FindRules implements EventSource<FindEvents> {
     this.sound = options.sound;
     this.carriedFn = options.carried;
     this.random = options.random ?? Math.random;
-    this.askKey = options.askKey ?? 'annette_find';
-    this.praiseKey = options.praiseKey ?? 'annette_good';
+    this.askKeys = options.askKeys?.length ? options.askKeys : ['annette_find'];
+    this.praiseKeys = options.praiseKeys?.length ? options.praiseKeys : ['annette_good'];
   }
 
   get wanted(): string | null {
@@ -92,14 +97,14 @@ export class FindRules implements EventSource<FindEvents> {
 
     const letter = this.chooseLetter();
     if (letter === null) {
-      this.sound.playSequence([this.praiseKey]);
+      this.sound.playSequence([this.praiseKey()]);
       this.finished = true;
       this.emitter.emit('complete');
       return;
     }
 
     this.currentLetter = letter;
-    this.sound.playSequence([this.praiseKey, this.askKey, letter]);
+    this.sound.playSequence([this.praiseKey(), this.askKey(), letter]);
     this.emitter.emit('asked', { letter });
   }
 
@@ -132,7 +137,7 @@ export class FindRules implements EventSource<FindEvents> {
     const wanted = this.currentLetter;
     const brought = block.letter;
     // She names the sound he brought, then asks for hers again.
-    this.sound.playSequence([brought, this.askKey, wanted]);
+    this.sound.playSequence([brought, this.askKey(), wanted]);
     this.emitter.emit('tryAgain', { wanted, brought });
   }
 
@@ -141,8 +146,25 @@ export class FindRules implements EventSource<FindEvents> {
   }
 
   private ask(letter: string): void {
-    this.sound.playSequence([this.askKey, letter]);
+    this.sound.playSequence([this.askKey(), letter]);
     this.emitter.emit('asked', { letter });
+  }
+
+  private askKey(): string {
+    this.lastAsk = this.take(this.askKeys, this.lastAsk);
+    return this.lastAsk;
+  }
+
+  private praiseKey(): string {
+    this.lastPraise = this.take(this.praiseKeys, this.lastPraise);
+    return this.lastPraise;
+  }
+
+  /** One take of a line. With a single take the random source is not consulted at all. */
+  private take(takes: readonly string[], last: string | null): string {
+    if (takes.length === 1) return takes[0];
+    const fresh = takes.filter((key) => key !== last);
+    return pick(fresh, this.random);
   }
 
   private chooseLetter(): string | null {

@@ -105,7 +105,7 @@ export interface SoundEvents {
 
 /**
  * The game's one voice. Keys are a lowercase letter ('a'..'z') or a voice
- * line ('annette_find', 'annette_good', 'wrong_chime').
+ * line ('annette_find1', 'annette_good2', 'wrong_chime').
  *
  *  - `playSequence` REPLACES whatever is playing and whatever is queued.
  *    Replacing an unfinished sequence emits `sequenceCancelled` first.

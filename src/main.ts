@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Activatable, BlockState, FocusTarget, Vec3 } from './core/contracts';
 import { FixedStepLoop } from './core/FixedStepLoop';
 import { AssetLibrary, AssetLoadError } from './assets/AssetLibrary';
-import { FONT, MODELS, SOUNDS, type ModelId } from './assets/manifest';
+import { ANNETTE_ASK, ANNETTE_PRAISE, FONT, MODELS, SOUNDS, type ModelId } from './assets/manifest';
 import { configureRenderer } from './assets/look/LightingRig';
 import { getInkMaterial, setInkResolution } from './assets/look/InkOutline';
 import { AudioEngine } from './audio/AudioEngine';
@@ -31,6 +31,13 @@ const VILLAGE_EDGE_MARGIN = 1.2;
 /** Walking into Annette: closer than this she speaks, and not again until he is past the second distance. */
 const BUMP_DISTANCE = 0.95;
 const BUMP_REARM_DISTANCE = 1.6;
+/**
+ * Coming back to her after a while away: she repeats her request when he gets this
+ * close with empty hands, if he has spent at least this long further than the far distance.
+ */
+const RETURN_NEAR_DISTANCE = 3.5;
+const RETURN_FAR_DISTANCE = 7;
+const RETURN_AWAY_SECONDS = 20;
 
 const isTerrain = (id: string): boolean => id.startsWith('terrain');
 
@@ -123,6 +130,8 @@ async function boot(): Promise<void> {
       blocks: world.villageBlocks,
       sound: sequencer,
       carried: () => debugCarried ?? rules.carried,
+      askKeys: ANNETTE_ASK,
+      praiseKeys: ANNETTE_PRAISE,
     });
 
     const annette: Activatable = {
@@ -290,7 +299,7 @@ async function boot(): Promise<void> {
     words.on('wordMade', (event) => {
       event.blockIds.forEach((id, index) => world.blockViews.get(id)?.celebrate(index * 0.12));
       audio.chime(880);
-      sequencer.playSequence(['annette_good']);
+      sequencer.playSequence([ANNETTE_PRAISE[Math.floor(Math.random() * ANNETTE_PRAISE.length)]]);
     });
 
     // Feedback is never punitive: a non-word and an empty row stay quiet.
@@ -350,8 +359,10 @@ async function boot(): Promise<void> {
     /** Set when Chuck walks out: the gate shuts behind him once Annette is not in the gateway. */
     let gateClosePending = false;
     let bumpArmed = true;
+    /** Seconds Chuck has spent far from Annette since he was last near her. */
+    let awaySeconds = 0;
 
-    function stepVillage(chuck: Vec3): void {
+    function stepVillage(chuck: Vec3, dt: number): void {
       const north = VILLAGE_FENCE.north;
       if (inVillage && chuck.z < north - VILLAGE_EDGE_MARGIN) {
         // Leaving ends the hunt: it starts fresh the next time he comes in.
@@ -380,6 +391,19 @@ async function boot(): Promise<void> {
         bumpArmed = false;
       } else if (gap > BUMP_REARM_DISTANCE) {
         bumpArmed = true;
+      }
+
+      // Back after a long wander with nothing in his hands: she says it again
+      // without being asked, in case he has forgotten what he was sent for.
+      if (gap > RETURN_FAR_DISTANCE) {
+        awaySeconds += dt;
+      } else if (gap < RETURN_NEAR_DISTANCE) {
+        if (awaySeconds >= RETURN_AWAY_SECONDS && rules.carried === null && !sequencer.busy) {
+          find.remind();
+          // This approach has been answered: the touch that follows must not repeat it.
+          bumpArmed = false;
+        }
+        awaySeconds = 0;
       }
     }
 
@@ -430,7 +454,7 @@ async function boot(): Promise<void> {
       if (Math.hypot(dir.x, dir.z) > 0.1) facingYaw = Math.atan2(dir.x, dir.z);
       rules.step(curr, { x: Math.sin(facingYaw), z: Math.cos(facingYaw) }, s.action);
       stepAnnette(dt, curr);
-      stepVillage(curr);
+      stepVillage(curr, dt);
       yawInput = s.cameraYaw;
       pitchInput = s.cameraPitch;
       zoomInput = s.cameraZoom;

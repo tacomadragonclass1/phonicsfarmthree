@@ -236,7 +236,10 @@ export interface AudioEntry {
 }
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
-const VOICE = ['annette_find', 'annette_good', 'wrong_chime'];
+/** Annette has three takes of each line; the game picks between them. */
+export const ANNETTE_ASK = ['annette_find1', 'annette_find2', 'annette_find3'] as const;
+export const ANNETTE_PRAISE = ['annette_good1', 'annette_good2', 'annette_good3'] as const;
+const VOICE = [...ANNETTE_ASK, ...ANNETTE_PRAISE, 'wrong_chime'];
 
 function buildSounds(): Record<string, AudioEntry> {
   const sounds: Record<string, AudioEntry> = {};

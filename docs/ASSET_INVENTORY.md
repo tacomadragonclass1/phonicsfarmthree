@@ -52,7 +52,7 @@ its own ground (see `ROADMAP.md`).
 | Files | Notes |
 |---|---|
 | `phonemes/a.wav … z.wav` | One human recording per letter sound. Used with permission for non-profit educational use, attribution requested — see `licenses/pronunciation-studio-permission.md`. `c` and `k` are the same recording. |
-| `voice/annette_find.wav`, `voice/annette_good.wav` | "Please find the letter that says…" and "Good job" — the owner's own recordings. |
+| `voice/annette_find1..3.wav`, `voice/annette_good1..3.wav` | Three takes each of "find the letter…" and "that's it", supplied by the owner 2026-11-14 (cloned voice, generated locally). They replaced the two original lines. |
 | `voice/wrong_chime.wav` | A soft two-note chime, synthesised. |
 
 ## Font — `public/assets/fonts/Fredoka.ttf`

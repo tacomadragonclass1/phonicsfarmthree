@@ -144,6 +144,14 @@ camera at its limits, and the paths were all seen working. Not checked: any
 sound (so the bump line was not heard), a real controller on the new camera
 buttons, frame rate, measured load time on the classroom network.
 
+## Annette's voice (2026-11-14)
+
+Her two lines were replaced with three takes each, supplied by the owner
+(`annette_find1..3`, `annette_good1..3`; generated with a cloned voice). The
+game picks a take at random, never the same one twice running. She also
+repeats her request, unasked, when Chuck comes back to her empty-handed after
+at least 20 seconds more than 7 m away. Not heard by the author: all sound.
+
 ## Written by the architect (not delegated)
 
 Docs, briefs, `AGENTS.md`, `opencode.json`, `package.json`, `tsconfig.json`,

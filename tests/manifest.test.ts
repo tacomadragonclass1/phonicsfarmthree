@@ -10,7 +10,7 @@ const PUBLIC_FILES = new Set(
 );
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');
-const VOICE = ['annette_find', 'annette_good', 'wrong_chime'];
+const VOICE = ['annette_find1', 'annette_find2', 'annette_find3', 'annette_good1', 'annette_good2', 'annette_good3', 'wrong_chime'];
 
 describe('manifest urls', () => {
   it('every url exists on disk under public/', () => {
@@ -37,9 +37,9 @@ describe('manifest urls', () => {
 });
 
 describe('SOUNDS', () => {
-  it('has exactly 29 keys: the 26 phonemes plus the three voice cues', () => {
+  it('has exactly 33 keys: the 26 phonemes plus the seven voice cues', () => {
     const keys = Object.keys(SOUNDS);
-    expect(keys.length).toBe(29);
+    expect(keys.length).toBe(33);
     for (const letter of LETTERS) {
       expect(keys.includes(letter), `no entry for ${letter}`).toBe(true);
       expect(SOUNDS[letter].url).toBe(`assets/audio/phonemes/${letter}.wav`);
