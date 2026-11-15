@@ -17,8 +17,13 @@ export interface InkUniforms {
   strength: { value: number };
 }
 
-const DEFAULTS = { widthPx: 3.4, variation: 0.3, strength: 0.94 };
-const INK = new THREE.Color(0.13, 0.10, 0.09);
+const DEFAULTS = { widthPx: 3.0, variation: 0, strength: 1 };
+/**
+ * Linear, not sRGB: this is a dark warm brown on screen. The earlier value was
+ * written as if it were sRGB and came out a mid grey, which showed as a pale
+ * fringe round dark things.
+ */
+const INK = new THREE.Color(0.075, 0.036, 0.016);
 
 /** Authored at this viewport height; `resolution.y / 800.0` rescales it. */
 const AUTHORED_HEIGHT = 800;
