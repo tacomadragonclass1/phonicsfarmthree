@@ -25,8 +25,6 @@ these differences:
   `package.json` or the tool configs unless told to in so many words.
 - If the owner did not name a file, say which file you intend to change and
   why BEFORE editing. Change the fewest files that do the job.
-- The camera, the painted look and the lighting are approved. Do not change
-  `src/camera/` or `src/assets/look/` unless the owner asks for exactly that.
 - Never commit. End by listing the files you changed and the commands the
   owner can run to see it (`npm run dev`) and to check it
   (`npm run typecheck`, `timeout 120 npx vitest run`).

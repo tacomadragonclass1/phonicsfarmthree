@@ -1,0 +1,45 @@
+"""Paint pairs (sun, shade), measured against the reference screenshots."""
+from gouache import Paint
+
+GRASS = Paint('#bac140', '#7d7832')
+GRASS_COOL = Paint('#b0c244', '#767a34')
+GRASS_WARM = Paint('#c6c34a', '#877c30')
+GRASS_BRIGHT = Paint('#bdd433', '#868a2c')
+PATH = Paint('#d6955e', '#a76532')
+PATH_RED = Paint('#d38555', '#9c5830')
+
+PINE_TOP = Paint('#4c6b40', '#2c4530')
+PINE_LOW = Paint('#36422c', '#22322a')
+BUSH_TOP = Paint('#93b548', '#4f7031')
+BUSH_LOW = Paint('#5c8433', '#35502a')
+BARK = Paint('#8a5a3a', '#5a3526')
+
+ROCK = Paint('#a2c1d0', '#6d8fae')
+ROCK_LIGHT = Paint('#b9d2dc', '#7d9db8')
+
+PLASTER = Paint('#f3d9a4', '#c08a55')
+TIMBER = Paint('#c9813f', '#8a4f2b')
+TIMBER_DARK = Paint('#a0603a', '#6b3a24')
+HONEY = Paint('#e6af5c', '#a86a38')
+ROOF = Paint('#ea6e5e', '#b14640')
+ROOF_LIGHT = Paint('#f07f6c', '#bb4e46')
+STONE = Paint('#ded6bc', '#a4917a')
+DOOR = Paint('#3f8f8c', '#2b5f62')
+GLASS = Paint('#bfe9ee', '#7db3bd')
+FLOWER_PINK = Paint('#ff8f9b', '#c95a6a')
+
+SKIN = Paint('#f3b27c', '#c4743f')
+BLUSH = Paint('#f28f66', '#c0603a')
+HAIR = Paint('#3a2a26', '#241a1c')
+STRAW = Paint('#f7cf5a', '#c98c34')
+STRAW_UNDER = Paint('#d79c3e', '#a5682c')
+RED = Paint('#ee4f3c', '#ad2f30')
+CREAM = Paint('#fff3dc', '#d3ab86')
+BLUE = Paint('#3f95dc', '#2a62a4')
+BOOT = Paint('#ffb52e', '#c9741f')
+WHITE = Paint('#ffffff', '#e2cdbf')
+INK = Paint('#27221f', '#1f1a1a')
+MOUTH = Paint('#d8432f', '#a02f28')
+
+BLOCK_FACE = Paint('#fff8e6', '#e6c9a0')
+BLOCK_FRAME = Paint('#ff8a2b', '#c4561f')

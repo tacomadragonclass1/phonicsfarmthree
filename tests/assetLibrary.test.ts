@@ -206,19 +206,19 @@ describe('AssetLibrary', () => {
     const counter = new DisposalCounter();
     const loader = new FakeLoader();
     loader.define(url('chuck'), () => fixture('chuck', ['idle', 'walk'], counter));
-    loader.define(url('terrain'), () => fixture('terrain', [], counter));
+    loader.define(url('ground'), () => fixture('ground', [], counter));
     const library = new AssetLibrary({ baseUrl: BASE, loader });
-    await library.load(['chuck', 'terrain']);
+    await library.load(['chuck', 'ground']);
 
     const chuckMesh = meshes(library.get('chuck').scene)[0];
-    const terrainMesh = meshes(library.get('terrain').scene)[0];
+    const terrainMesh = meshes(library.get('ground').scene)[0];
     expect(chuckMesh.castShadow).toBe(true);
     expect(terrainMesh.castShadow).toBe(false);
     expect(chuckMesh.receiveShadow).toBe(true);
     expect(terrainMesh.receiveShadow).toBe(true);
 
     // The flags carry to copies made after the walk.
-    expect(meshes(library.instantiate('terrain'))[0].castShadow).toBe(false);
+    expect(meshes(library.instantiate('ground'))[0].castShadow).toBe(false);
     expect(meshes(library.instantiate('chuck'))[0].castShadow).toBe(true);
   });
 

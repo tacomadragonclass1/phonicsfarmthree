@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+
+/** The GLB attribute holding each vertex's colour out of the sun. COLOR_0 is its colour in the sun. */
+export const SHADE_ATTRIBUTE = '_shade';
+
+export interface GouacheOptions {
+  /** Where the turn from shade to sun starts and ends, as the cosine to the sun. Wide = soft and round. */
+  ramp?: readonly [number, number];
+  /** Strength of the thin pale rim, 0 for none. Only characters and props that must stand out have it. */
+  rim?: number;
+  /** Strength of the faint brush streaks. */
+  brush?: number;
+}
+
+const VERTEX = /* glsl */ `
+#define HAS_NORMAL
+attribute vec3 ${SHADE_ATTRIBUTE};
+varying vec3 vShade;
+varying vec3 vNormalV;
+varying vec3 vViewV;
+varying vec3 vWorld;
+#include <common>
+#include <color_pars_vertex>
+#include <fog_pars_vertex>
+#include <shadowmap_pars_vertex>
+void main() {
+  #include <color_vertex>
+  vShade = ${SHADE_ATTRIBUTE};
+  #ifdef USE_INSTANCING_COLOR
+    vShade *= instanceColor.rgb;
+  #endif
+  #include <beginnormal_vertex>
+  #include <defaultnormal_vertex>
+  vNormalV = transformedNormal;
+  #include <begin_vertex>
+  #include <project_vertex>
+  vec4 worldPosition = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    worldPosition = instanceMatrix * worldPosition;
+  #endif
+  worldPosition = modelMatrix * worldPosition;
+  vWorld = worldPosition.xyz;
+  vViewV = -mvPosition.xyz;
+  #include <shadowmap_vertex>
+  #include <fog_vertex>
+}
+`;
+
+// The normal is used exactly as modelled, never flipped for back faces: a leaf
+// card carries the normal of the ball it belongs to, whichever side is showing.
+const FRAGMENT = /* glsl */ `
+uniform vec2 uRamp;
+uniform float uRim;
+uniform float uBrush;
+uniform vec3 uTint;
+uniform float uTintAmount;
+varying vec3 vShade;
+varying vec3 vNormalV;
+varying vec3 vViewV;
+varying vec3 vWorld;
+#include <common>
+#include <packing>
+#include <color_pars_fragment>
+#include <fog_pars_fragment>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+#include <shadowmask_pars_fragment>
+float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+float blotch(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+void main() {
+  vec3 n = normalize(vNormalV);
+  float facing = 0.0;
+  #if NUM_DIR_LIGHTS > 0
+    facing = dot(n, directionalLights[0].direction);
+  #endif
+  float lit = smoothstep(uRamp.x, uRamp.y, facing) * getShadowMask();
+  vec3 colour = mix(vShade, vColor.rgb, lit);
+  if (uBrush > 0.0) {
+    float stroke = blotch(vWorld.xz * vec2(1.3, 7.0)) * 0.6 + blotch(vWorld.xz * vec2(3.1, 15.0) + 7.0) * 0.4;
+    colour *= 1.0 + uBrush * (stroke - 0.5);
+  }
+  if (uRim > 0.0) {
+    float edge = 1.0 - max(dot(n, normalize(vViewV)), 0.0);
+    // Warm white, strongest on the sunny side, like light catching a painted toy.
+    float rim = smoothstep(0.66, 0.80, edge) * smoothstep(-0.35, 0.35, facing);
+    colour = mix(colour, vec3(1.0, 0.93, 0.76), rim * uRim);
+  }
+  colour = mix(colour, uTint, uTintAmount);
+  gl_FragColor = vec4(colour, 1.0);
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}
+`;
+
+/**
+ * Flat gouache: a sun colour and a shade colour, blended by the light. There is
+ * no grey ambient and no outline; the hue of a shadow is a choice in the palette.
+ */
+export class GouacheMaterial extends THREE.ShaderMaterial {
+  constructor(options: GouacheOptions = {}) {
+    const ramp = options.ramp ?? [-0.05, 0.4];
+    super({
+      name: 'gouache',
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.lights,
+        THREE.UniformsLib.fog,
+        {
+          uRamp: { value: new THREE.Vector2(ramp[0], ramp[1]) },
+          uRim: { value: options.rim ?? 0 },
+          uBrush: { value: options.brush ?? 0 },
+          uTint: { value: new THREE.Color(1, 0.82, 0.2) },
+          uTintAmount: { value: 0 },
+        },
+      ]),
+      lights: true,
+      fog: true,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    });
+    // Cards are single planes; both faces must block the sun.
+    this.shadowSide = THREE.DoubleSide;
+  }
+
+  /** 0..1 wash of warm gold, used to light up the thing the action would act on. */
+  set glow(amount: number) {
+    this.uniforms.uTintAmount.value = amount;
+  }
+
+  get glow(): number {
+    return this.uniforms.uTintAmount.value as number;
+  }
+}
+
+/** Swap every mesh under `root` onto one gouache material and return it. */
+export function applyGouache(root: THREE.Object3D, options: GouacheOptions = {}): GouacheMaterial {
+  const material = new GouacheMaterial(options);
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    if (!node.geometry.getAttribute(SHADE_ATTRIBUTE)) {
+      throw new Error(`applyGouache: mesh "${node.name}" has no ${SHADE_ATTRIBUTE} colours; rebuild it with tools/blender/newlook`);
+    }
+    node.material = material;
+  });
+  return material;
+}

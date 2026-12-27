@@ -1,17 +1,12 @@
 import * as THREE from 'three';
 import type { BlockState, Disposable, Updatable } from '../core/contracts';
 import { Bobber } from './Bobber';
-import type { LetterFaces } from './LetterFaces';
+import type { GouacheMaterial } from '../assets/look/GouacheMaterial';
 import { damp } from '../core/math';
 
-/** Warm gold a focused block's cream face panels are tinted toward. */
-const GOLD = new THREE.Color(1.0, 0.82, 0.3);
-
-/** Fraction of the way to gold applied the instant focus turns on. */
-const FOCUS_STEP = 0.75;
-
-/** Rate the remaining distance to gold is eased at. */
-const FOCUS_RATE = 8;
+/** Wash of gold over a focused block. Low on purpose: the letter must stay as dark as ever. */
+const FOCUS_GLOW = 0.22;
+const FOCUS_RATE = 14;
 
 /** Inner group scale while focused, and the rate it is eased at. Colour alone read too faint. */
 const FOCUS_SCALE = 1.12;
@@ -27,7 +22,8 @@ const HOP_COUNT = 3;
 export interface BlockViewOptions {
   state: BlockState;
   model: THREE.Object3D;
-  faces: LetterFaces;
+  /** This block's own material, so lighting it up cannot recolour another. */
+  material: GouacheMaterial;
 }
 
 /**
@@ -37,7 +33,6 @@ export interface BlockViewOptions {
  */
 export class BlockView implements Updatable, Disposable {
   readonly root = new THREE.Group();
-  readonly faces: LetterFaces;
 
   /** Reaction offset lives here so `root.position` stays the game state. */
   private readonly lift = new THREE.Group();
@@ -53,11 +48,7 @@ export class BlockView implements Updatable, Disposable {
   private hopDelay = 0;
   private hopTime = 0;
 
-  /** The faces' material when the model has panels to paint, so focus has something to tint. */
-  private readonly material: THREE.MeshToonMaterial | null;
-
-  /** The colour the panels had before any focus, to return to. */
-  private readonly original = new THREE.Color();
+  private readonly material: GouacheMaterial;
 
   private readonly state: BlockState;
   private parent: THREE.Object3D | null = null;
@@ -68,21 +59,16 @@ export class BlockView implements Updatable, Disposable {
 
   constructor(options: BlockViewOptions) {
     this.state = options.state;
-    this.faces = options.faces;
+    this.material = options.material;
 
     this.root.name = 'BlockView';
     this.root.add(this.lift);
     this.lift.add(this.inner);
     this.inner.add(options.model);
 
-    // The faces bring one material per block, so focusing it cannot recolour the others.
-    this.material = this.faces.adopt(options.model) > 0 ? this.faces.material : null;
-    if (this.material) this.original.copy(this.material.color);
-
     this.bobber = new Bobber(this.inner, { amplitude: 0.06, frequency: 1.4, spin: 0 });
     this.bobber.enabled = false;
 
-    this.faces.setLetter(this.state.letter);
     this.syncFromState();
   }
 
@@ -116,18 +102,11 @@ export class BlockView implements Updatable, Disposable {
     this.syncFromState();
   }
 
-  /** Focus lights up and bobs; unfocusing returns the colour and stops the bob. */
+  /** Focus lights up and bobs; the colour itself is eased in update(). */
   setFocused(on: boolean): void {
     if (this.disposed) return;
     this.focused = on;
     this.bobber.enabled = on;
-    if (!this.material) return; // a model with no panels still bobs
-    if (on) {
-      // Part of the way at once so the block reads as lit immediately; update() eases the rest.
-      this.material.color.lerp(GOLD, FOCUS_STEP);
-    } else {
-      this.material.color.copy(this.original);
-    }
   }
 
   /** A quick "this one is sounding" pop: the inner group jumps up 0.18 m and falls back over 0.35 s. */
@@ -157,7 +136,7 @@ export class BlockView implements Updatable, Disposable {
     // Only the inner group grows, so root stays at the state position.
     this.innerScale = damp(this.innerScale, this.focused ? FOCUS_SCALE : 1, FOCUS_SCALE_RATE, dt);
     this.inner.scale.setScalar(this.innerScale);
-    if (this.focused && this.material) this.material.color.lerp(GOLD, damp(0, 1, FOCUS_RATE, dt));
+    this.material.glow = damp(this.material.glow, this.focused ? FOCUS_GLOW : 0, FOCUS_RATE, dt);
 
     if (this.hopEnd > 0) {
       this.hopTime += dt;
@@ -179,7 +158,7 @@ export class BlockView implements Updatable, Disposable {
     if (this.disposed) return;
     this.disposed = true;
     this.bobber.dispose();
-    this.faces.dispose();
+    this.material.dispose();
     this.root.removeFromParent();
   }
 }

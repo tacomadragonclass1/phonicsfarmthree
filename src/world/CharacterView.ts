@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import type { Disposable, Updatable, Vec3 } from '../core/contracts';
 import { PlayerTuning } from '../core/contracts';
-import { clamp, dampAngle, lerp, wrapAngle } from '../core/math';
+import { clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math';
 
 /** Seconds the idle/walk cross-fade takes. */
 const CROSSFADE = 0.15;
+/** Arms straight out in front, and how fast they get there. */
+const CARRY_POSE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.35, 0, 0));
+const CARRY_RATE = 14;
 const DEFAULT_CARRY_OFFSET: [number, number, number] = [0, 0.9, 0.7];
 
 export interface CharacterViewOptions {
@@ -22,6 +25,10 @@ export class CharacterView implements Updatable, Disposable {
   readonly mixer: THREE.AnimationMixer;
   private readonly idle: THREE.AnimationAction;
   private readonly walk: THREE.AnimationAction;
+  /** Arms of a puppet model, raised to hold a block; missing on a model without them. */
+  private readonly arms: THREE.Object3D[];
+  private reach = 0;
+  private carrying = false;
   private moving = false;
   private facing = 0;
   private facingTarget = 0;
@@ -42,6 +49,7 @@ export class CharacterView implements Updatable, Disposable {
     this.root.add(this.carryAnchor);
 
     this.mixer = new THREE.AnimationMixer(options.model);
+    this.arms = ['armL', 'armR'].flatMap((name) => options.model.getObjectByName(name) ?? []);
     this.idle = this.mixer.clipAction(idleClip);
     this.walk = this.mixer.clipAction(walkClip);
     this.idle.play();
@@ -77,8 +85,17 @@ export class CharacterView implements Updatable, Disposable {
     fadingIn.fadeIn(CROSSFADE);
   }
 
+  setCarrying(carrying: boolean): void {
+    this.carrying = carrying;
+  }
+
   update(frameDt: number): void {
     this.mixer.update(frameDt);
+    // Laid over whatever the clip just posed, so walking and holding need no third clip.
+    this.reach = damp(this.reach, this.carrying ? 1 : 0, CARRY_RATE, frameDt);
+    if (this.reach > 0.001) {
+      for (const arm of this.arms) arm.quaternion.slerp(CARRY_POSE, this.reach);
+    }
     if (this.facingSet) {
       this.facing = dampAngle(this.facing, this.facingTarget, PlayerTuning.turnRate, frameDt);
       this.root.rotation.y = this.facing;
