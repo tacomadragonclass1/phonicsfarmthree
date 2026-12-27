@@ -10,6 +10,8 @@ export interface GouacheOptions {
   rim?: number;
   /** Strength of the faint brush streaks. */
   brush?: number;
+  /** Soft green the paint is lifted towards: dark things far off would otherwise haze to grey. */
+  wash?: number;
 }
 
 const VERTEX = /* glsl */ `
@@ -52,6 +54,7 @@ const FRAGMENT = /* glsl */ `
 uniform vec2 uRamp;
 uniform float uRim;
 uniform float uBrush;
+uniform float uWash;
 uniform vec3 uTint;
 uniform float uTintAmount;
 varying vec3 vShade;
@@ -64,7 +67,34 @@ varying vec3 vWorld;
 #include <fog_pars_fragment>
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
-#include <shadowmask_pars_fragment>
+// three's own soft shadow turns its samples by per-pixel noise, which shows as dots
+// on flat paint. This is a fixed 5x5 tent (nine filtered taps): the edge is a clean blend.
+float sunVisible() {
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+    if (!receiveShadow) return 1.0;
+    DirectionalLightShadow s = directionalLightShadows[0];
+    vec3 c = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;
+    c.z += s.shadowBias;
+    if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
+    vec2 at = c.xy * s.shadowMapSize;
+    vec2 base = floor(at + 0.5);
+    vec2 f = at + 0.5 - base;
+    base -= 0.5;
+    vec3 wx = vec3(4.0 - 3.0 * f.x, 7.0, 1.0 + 3.0 * f.x);
+    vec3 wy = vec3(4.0 - 3.0 * f.y, 7.0, 1.0 + 3.0 * f.y);
+    vec3 ox = vec3((3.0 - 2.0 * f.x) / wx.x - 2.0, (3.0 + f.x) / wx.y, f.x / wx.z + 2.0);
+    vec3 oy = vec3((3.0 - 2.0 * f.y) / wy.x - 2.0, (3.0 + f.y) / wy.y, f.y / wy.z + 2.0);
+    float sum = 0.0;
+    for (int j = 0; j < 3; j++) {
+      for (int i = 0; i < 3; i++) {
+        sum += wx[i] * wy[j] * texture(directionalShadowMap[0], vec3((base + vec2(ox[i], oy[j])) / s.shadowMapSize, c.z));
+      }
+    }
+    return sum / 144.0;
+  #else
+    return 1.0;
+  #endif
+}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float blotch(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -77,7 +107,7 @@ void main() {
   #if NUM_DIR_LIGHTS > 0
     facing = dot(n, directionalLights[0].direction);
   #endif
-  float lit = smoothstep(uRamp.x, uRamp.y, facing) * getShadowMask();
+  float lit = smoothstep(uRamp.x, uRamp.y, facing) * sunVisible();
   vec3 colour = mix(vShade, vColor.rgb, lit);
   // Dark paint (letters, hair, pupils) stays dark under glow and rim light, or it reads as grey.
   float pale = smoothstep(0.03, 0.22, max(vColor.r, max(vColor.g, vColor.b)));
@@ -92,6 +122,7 @@ void main() {
     colour = mix(colour, vec3(1.0, 0.93, 0.76), rim * uRim * pale);
   }
   colour = mix(colour, uTint, uTintAmount * pale);
+  colour = mix(colour, vec3(0.20, 0.52, 0.30), uWash);
   gl_FragColor = vec4(colour, 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -116,6 +147,7 @@ export class GouacheMaterial extends THREE.ShaderMaterial {
           uRamp: { value: new THREE.Vector2(ramp[0], ramp[1]) },
           uRim: { value: options.rim ?? 0 },
           uBrush: { value: options.brush ?? 0 },
+          uWash: { value: options.wash ?? 0 },
           uTint: { value: new THREE.Color(1, 0.82, 0.2) },
           uTintAmount: { value: 0 },
         },

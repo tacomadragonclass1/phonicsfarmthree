@@ -60,7 +60,7 @@ describe('new-look models', () => {
 
   it('keeps the bush leaves on the normals of their ball, not of their own flat card', () => {
     // Centres and sizes from BUSH_CLUMPS in make_models.py, turned from Blender's axes to the game's.
-    const balls = [[0, 0.66, -0.05], [-0.58, 0.52, -0.05], [0.6, 0.5, 0.02], [0.08, 0.5, 0.34], [-0.16, 0.56, -0.42]];
+    const balls = [[0, 0.68, 0], [-0.5, 0.52, 0.1], [0.5, 0.5, 0.12], [0.04, 0.54, 0.42], [-0.05, 0.56, -0.42]];
     const glb = openGlb('bush');
     const { attributes, indices } = glb.json.meshes[0].primitives[0];
     const position = glb.floats(attributes.POSITION);

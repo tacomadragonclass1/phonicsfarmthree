@@ -54,10 +54,9 @@ export function createDaylight(): Daylight {
   const sun = new THREE.DirectionalLight(0xffffff, 1);
   sun.name = 'sun';
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1536, 1536);
   sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.04;
-  sun.shadow.radius = 4;
+  sun.shadow.normalBias = 0.05;
   const box = sun.shadow.camera;
   box.left = box.bottom = -SHADOW_REACH;
   box.right = box.top = SHADOW_REACH;

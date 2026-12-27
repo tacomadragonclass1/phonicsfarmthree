@@ -66,10 +66,25 @@ export const MODELS = {
     blocksCamera: false,
     castsShadow: true,
   },
+  bushYellow: {
+    url: 'assets/models/bush_yellow.glb',
+    clips: [],
+    collider: { kind: 'cylinder', radius: 0.7, height: 1, offset: [0, 0.5, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  dressing: {
+    url: 'assets/models/dressing.glb',
+    clips: [],
+    // Flowers and pebbles are walked straight through: nothing small may stop a child.
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
   rock: {
     url: 'assets/models/rock.glb',
     clips: [],
-    collider: { kind: 'box', halfExtents: [0.6, 0.35, 0.45], offset: [0, 0.35, 0] },
+    collider: { kind: 'box', halfExtents: [0.66, 0.3, 0.38], offset: [0, 0.3, 0] },
     blocksCamera: false,
     castsShadow: true,
   },

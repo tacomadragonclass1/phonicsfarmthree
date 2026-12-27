@@ -40,7 +40,7 @@ class Paint:
         return Paint(mix(self.sun, other.sun, t), mix(self.shade, other.shade, t))
 
     def times(self, k):
-        return Paint(tuple(min(1, c * k) for c in self.sun), tuple(min(1, c * k) for c in self.shade))
+        return Paint(tuple(c * k for c in self.sun), tuple(c * k for c in self.shade))
 
     def edge(self, t=0.26):
         """The pale highlight a bevelled edge catches."""

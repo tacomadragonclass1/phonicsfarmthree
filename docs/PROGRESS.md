@@ -235,3 +235,6 @@ implementation.
 - The block's top face is blank on purpose: an "m" there reads as "w" from behind. No rim light on the block, because it faded the letter.
 - `node tools/shoot.mjs out.png` screenshots the running scene, `python3 tools/measure.py out.png` gives its average saturation and brightness.
 - `reference/` is ignored by git and must stay that way.
+- Polish round: pointed grass tufts take their colour from the ground mesh (`grass_paint` in `make_models.py` is the one place patches are painted); `dressing.glb` holds flowers and pebbles; shadows use our own smooth filter in `GouacheMaterial`, because three's adds per-pixel noise that shows as dots on flat paint.
+- Chuck's skin (`SKIN` in `palette.py`) is sampled from the original model.
+- `?fps` in the address shows frame rate, slowest frame and triangles drawn. It combines with `?mute`: `?fps&mute`.

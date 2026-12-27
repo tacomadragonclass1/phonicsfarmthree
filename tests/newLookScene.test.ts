@@ -16,6 +16,16 @@ describe('GrassRug', () => {
     expect(a.every((t) => Math.abs(t.x) <= 10 && Math.abs(t.z) <= 10 && Math.abs(t.y) < 1e-9)).toBe(true);
   });
 
+  it('takes each tuft\'s colour from the ground it stands on', () => {
+    const ground = field();
+    const at = ground.getAttribute('position');
+    ground.setAttribute('color', new THREE.Float32BufferAttribute(
+      Array.from({ length: at.count }, (_, i) => (at.getX(i) < 0 ? [1, 0, 0] : [0, 0, 1])).flat(), 3));
+    const tufts = scatterTufts(ground);
+    expect(tufts.filter((t) => t.x < -2).every((t) => t.colour[0] > 0.9 && t.colour[2] === 0)).toBe(true);
+    expect(tufts.filter((t) => t.x > 0).every((t) => t.colour[2] > 0.9 && t.colour[0] === 0)).toBe(true);
+  });
+
   it('leaves covered ground bare', () => {
     const tufts = scatterTufts(field(), (x, z) => Math.hypot(x, z) < 3);
     expect(tufts.some((t) => Math.hypot(t.x, t.z) < 3)).toBe(false);
@@ -23,7 +33,7 @@ describe('GrassRug', () => {
 
   it('draws every tuft once, in tiles that can be skipped when out of view', () => {
     const tufts = scatterTufts(field());
-    const rug = buildRug(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), tufts);
+    const rug = buildRug(new THREE.BufferGeometry(), new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), tufts);
     const tiles = rug.children as THREE.InstancedMesh[];
     expect(tiles.length).toBeGreaterThan(4);
     expect(tiles.reduce((n, mesh) => n + mesh.count, 0)).toBe(tufts.length);

@@ -10,13 +10,15 @@ export interface RugRing {
   /** Tufts per square metre. */
   density: number;
   scale: number;
+  /** Use the cheap tuft. */
+  far: boolean;
 }
 
-/** Thick underfoot; fewer and bigger tufts further out, where nobody can count them. */
+/** Thick underfoot; fewer, bigger and simpler tufts further out, where nobody can count them. */
 export const RUG_RINGS: readonly RugRing[] = [
-  { from: 0, to: 15, density: 10, scale: 1 },
-  { from: 15, to: 27, density: 4.5, scale: 1.45 },
-  { from: 27, to: 46, density: 1.6, scale: 2.2 },
+  { from: 0, to: 15, density: 8, scale: 1.12, far: false },
+  { from: 15, to: 27, density: 3, scale: 1.6, far: true },
+  { from: 27, to: 46, density: 0.8, scale: 2.2, far: true },
 ];
 
 export interface Tuft {
@@ -26,6 +28,7 @@ export interface Tuft {
   yaw: number;
   scale: number;
   colour: [number, number, number];
+  far: boolean;
 }
 
 /** Small seeded generator: the rug must be the same on every load. */
@@ -44,22 +47,17 @@ function drift(x: number, z: number): number {
   return (Math.sin(x * 0.43 + 1.7 * Math.sin(z * 0.21)) + Math.sin(z * 0.51 + 1.3 * Math.sin(x * 0.29 + 2))) / 2;
 }
 
-/** Multipliers on the tuft's own colours: a warm-to-cool drift, and a few fresh bright patches. */
-function tuftColour(x: number, z: number, random: () => number): [number, number, number] {
-  const d = drift(x, z);
-  const value = 0.975 + 0.05 * random();
-  // Fresh patches fade in at their edges, so they read as light on the rug and not as spills.
-  const patch = drift(x * 1.5 + 31, z * 1.5 - 12);
-  const fresh = Math.min(1, Math.max(0, (patch - 0.80 + 0.10 * random()) / 0.12)) * 0.75;
-  const warm: [number, number, number] = [1 + 0.09 * d, 1 + 0.015 * d, 1 + 0.15 * d];
-  const bright = [1.0, 1.2, 0.62];
-  return [0, 1, 2].map((i) => (warm[i] + (bright[i] - warm[i]) * fresh) * value) as [number, number, number];
+/** Tufts grow in clumps: stretches of big ones among small ones, never one even height. */
+function tuftSize(x: number, z: number, random: () => number): number {
+  const clump = 0.5 + 0.5 * drift(x * 3.1 + 5, z * 3.1 - 9);
+  return 0.62 + 0.5 * clump * clump + 0.45 * random() * random();
 }
 
 /**
  * Scatter tufts evenly over the triangles of the grass mesh, so the rug follows
  * the ground and stops where the ground does: the path needs no mention here.
- * `isCovered` keeps it from growing up through a building.
+ * Each tuft takes the ground's own colour where it stands, so the patches painted on
+ * the ground in Blender show through the rug. `isCovered` keeps it from growing up through a building.
  */
 export function scatterTufts(
   ground: THREE.BufferGeometry,
@@ -68,6 +66,7 @@ export function scatterTufts(
   seed = 7,
 ): Tuft[] {
   const position = ground.getAttribute('position');
+  const paint = ground.getAttribute('color');
   const index = ground.index;
   const random = seededRandom(seed);
   const tufts: Tuft[] = [];
@@ -90,12 +89,16 @@ export function scatterTufts(
       const x = ax + bx * u + cx * v;
       const z = az + bz * u + cz * v;
       if (isCovered(x, z)) continue;
+      const value = 0.965 + 0.07 * random();
+      const channel = (p: number, q: number, w: number): number => (p + (q - p) * u + (w - p) * v) * value;
       tufts.push({
         x, y: ay + by * u + cy * v, z,
-        // Never turned far from the home camera: edge-on, a square scrap reads as a spike.
+        // Never turned far from the home camera: edge-on, a leaf fan is only a line.
         yaw: (random() - 0.5) * 1.1,
-        scale: ring.scale * (0.85 + 0.35 * random()),
-        colour: tuftColour(x, z, random),
+        scale: ring.scale * tuftSize(x, z, random),
+        colour: paint ? [channel(paint.getX(a), paint.getX(b), paint.getX(c)), channel(paint.getY(a), paint.getY(b), paint.getY(c)),
+          channel(paint.getZ(a), paint.getZ(b), paint.getZ(c))] : [1, 1, 1],
+        far: ring.far,
       });
     }
   }
@@ -103,10 +106,10 @@ export function scatterTufts(
 }
 
 /** One InstancedMesh per tile, so grass behind the camera costs nothing. */
-export function buildRug(tuft: THREE.BufferGeometry, material: THREE.Material, tufts: readonly Tuft[]): THREE.Group {
+export function buildRug(tuft: THREE.BufferGeometry, farTuft: THREE.BufferGeometry, material: THREE.Material, tufts: readonly Tuft[]): THREE.Group {
   const tiles = new Map<string, Tuft[]>();
   for (const t of tufts) {
-    const key = `${Math.floor(t.x / TILE)},${Math.floor(t.z / TILE)}`;
+    const key = `${Math.floor(t.x / TILE)},${Math.floor(t.z / TILE)}${t.far ? ' far' : ''}`;
     const tile = tiles.get(key);
     if (tile) tile.push(t);
     else tiles.set(key, [t]);
@@ -116,12 +119,12 @@ export function buildRug(tuft: THREE.BufferGeometry, material: THREE.Material, t
   const node = new THREE.Object3D();
   const colour = new THREE.Color();
   for (const [key, tile] of tiles) {
-    const mesh = new THREE.InstancedMesh(tuft, material, tile.length);
+    const mesh = new THREE.InstancedMesh(tile[0].far ? farTuft : tuft, material, tile.length);
     mesh.name = `rug ${key}`;
     tile.forEach((t, i) => {
       node.position.set(t.x, t.y, t.z);
       node.rotation.set(0, t.yaw, 0);
-      node.scale.set(t.scale, t.scale * 0.9, t.scale);
+      node.scale.set(t.scale, t.scale, t.scale);
       node.updateMatrix();
       mesh.setMatrixAt(i, node.matrix);
       mesh.setColorAt(i, colour.setRGB(t.colour[0], t.colour[1], t.colour[2]));

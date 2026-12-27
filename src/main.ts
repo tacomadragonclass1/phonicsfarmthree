@@ -16,6 +16,7 @@ import { KeyboardSource } from './input/KeyboardSource';
 import { PointerSource } from './input/PointerSource';
 import { PhysicsWorld } from './physics/PhysicsWorld';
 import { Hud, type ElLike } from './ui/Hud';
+import { showFpsCounter } from './ui/FpsCounter';
 import { showPadDebug } from './ui/padDebug';
 import { blockColliderCentre, buildTestScene } from './world/buildTestScene';
 import { PLAYER_START, WALK_LIMIT } from './world/testScene';
@@ -202,6 +203,9 @@ async function boot(): Promise<void> {
     hud.hideOverlay();
     hud.setActionVisible(!params.has('noui'));
     loop.start();
+    if (params.has('fps')) {
+      showFpsCounter(ui, () => `${canvas.width}x${canvas.height}  ${Math.round(renderer.info.render.triangles / 1000)}k tris`);
+    }
   } catch (error) {
     hud.showError(errorMessage(error));
     console.error(error);

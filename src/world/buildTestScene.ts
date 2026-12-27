@@ -11,7 +11,7 @@ import { BlockView } from './BlockView';
 import { CharacterView } from './CharacterView';
 import { staticFromSpec, worldTriangles } from './colliders';
 import { buildRug, scatterTufts } from './GrassRug';
-import { LETTER_BLOCK, PLACEMENTS, PLAYER_START, WALK_LIMIT } from './testScene';
+import { DISTANT_TREES, LETTER_BLOCK, PLACEMENTS, PLAYER_START, WALK_LIMIT } from './testScene';
 
 const DEG = Math.PI / 180;
 const BLOCK_HALF = 0.4;
@@ -67,14 +67,14 @@ export function buildTestScene(options: { scene: THREE.Scene; library: AssetLibr
   const tuftModel = library.instantiate('grass');
   const tuftMaterial = applyGouache(tuftModel);
   const tufts = scatterTufts(grass.geometry, insideCottage);
-  scene.add(buildRug(meshNamed(tuftModel, 'grass').geometry, tuftMaterial, tufts));
+  scene.add(buildRug(meshNamed(tuftModel, 'grass').geometry, meshNamed(tuftModel, 'grass_far').geometry, tuftMaterial, tufts));
 
   const groundY = (x: number, z: number): number => physics.groundHeight(x, z, 6) ?? 0;
 
   for (const place of PLACEMENTS) {
     const model = library.instantiate(place.model);
     // Leaves turn slowly from light to dark so a clump reads as one soft ball; built things turn quickly.
-    const leafy = place.model === 'tree' || place.model === 'bush';
+    const leafy = place.model === 'tree' || place.model === 'bush' || place.model === 'bushYellow';
     applyGouache(model, leafy ? { ramp: [-0.25, 0.6] } : {});
     model.position.set(place.x, groundY(place.x, place.z), place.z);
     model.rotation.y = place.yaw * DEG;
@@ -83,6 +83,20 @@ export function buildTestScene(options: { scene: THREE.Scene; library: AssetLibr
     const entry = MODELS[place.model];
     const solid = staticFromSpec(place.id, entry.collider, model, Layer.World, entry.blocksCamera);
     if (solid) physics.addStatic(solid);
+  }
+
+  const dressing = library.instantiate('dressing');
+  applyGouache(dressing);
+  scene.add(dressing);
+
+  const farPine = library.instantiate('tree');
+  applyGouache(farPine, { ramp: [-0.25, 0.6], wash: 0.28 });
+  for (const place of DISTANT_TREES) {
+    const pine = farPine.clone();
+    pine.position.set(place.x, groundY(place.x, place.z), place.z);
+    pine.rotation.y = place.yaw * DEG;
+    pine.scale.setScalar(place.scale);
+    scene.add(pine);
   }
 
   for (const [id, x, z] of [['e', 1, 0], ['w', -1, 0], ['s', 0, 1], ['n', 0, -1]] as const) {

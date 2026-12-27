@@ -92,9 +92,13 @@ def grid_steps():
 
 
 def grass_paint(x, z):
+    """Warm-to-cool drift, then broad patches of lime and olive. The game's tufts take their colour from here."""
     n = noise.noise(Vector((x * 0.16, z * 0.16, 0)))
     p = c.GRASS.blend(c.GRASS_WARM if n > 0 else c.GRASS_COOL, min(1, abs(n) * 2.2))
-    return p
+    ragged = 0.10 * noise.noise(Vector((x * 1.1, z * 1.1, 4)))
+    broad = noise.noise(Vector((x * 0.21 + 3.3, z * 0.27 + 1.0, 11))) + ragged
+    p = p.blend(c.GRASS_LIME, 0.85 * smooth(0.16, 0.25, broad))
+    return p.blend(c.GRASS_OLIVE, 0.75 * smooth(-0.20, -0.30, broad))
 
 
 def path_paint(x, z):
@@ -135,7 +139,7 @@ def ground():
             grass_index[i, j] = len(grass.v)
             e = 0.5
             normal = Vector((hills(x - e, z) - hills(x + e, z), hills(x, z + e) - hills(x, z - e), 2 * e))
-            grass.add([(x, -z, hills(x, z) + GRASS_LIFT)], [normal.normalized()], [grass_paint(x, z).times(0.93)], [])
+            grass.add([(x, -z, hills(x, z) + GRASS_LIFT)], [normal.normalized()], [grass_paint(x, z)], [])
         return grass_index[i, j]
 
     for i in range(n - 1):
@@ -159,9 +163,9 @@ def ground():
             continue
         va, vb = grass.v[a], grass.v[b]
         mid = (va + vb) / 2
-        if mid.length > 30 or (vb - va).length < 0.02:
+        if mid.length > 20 or (vb - va).length < 0.02:
             continue
-        count = max(1, round((vb - va).length / 0.065))
+        count = max(1, round((vb - va).length / 0.10))
         for k in range(count):
             p = va.lerp(vb, (k + rng.random()) / count)
             e = 0.06
@@ -171,17 +175,16 @@ def ground():
                 continue
             out.normalize()
             paint = grass_paint(p.x, -p.y).times(rng.uniform(0.96, 1.03))
-            w, h = rng.uniform(0.19, 0.30), rng.uniform(0.22, 0.36)
+            big = 0.7 + 0.75 * rng.random() ** 2
             if out.y < 0.3 and k % 2:
                 # Laid over the edge towards the viewer.
-                yaw = math.degrees(math.atan2(-out.x, out.y)) + rng.uniform(-20, 20)
-                matrix = T(p - out * 0.14 + Vector((0, 0, rng.uniform(0.0, 0.07)))) @ rot('Z', yaw) @ rot('X', rng.uniform(-16, 12))
+                yaw = math.degrees(math.atan2(-out.x, out.y)) + rng.uniform(-25, 25)
+                matrix = T(p - out * 0.12 + Vector((0, 0, rng.uniform(0.0, 0.06)))) @ rot('Z', yaw) @ rot('X', rng.uniform(-52, -18))
             else:
-                # Standing, leaning back, facing the home camera: the torn top makes the edge.
-                matrix = (T(p + out * rng.uniform(-0.18, 0.07) + Vector((0, 0, rng.uniform(-0.10, -0.03))))
+                # Standing, leaning back, facing the home camera: the leaf tips make the edge.
+                matrix = (T(p + out * (rng.uniform(-0.12, 0.17) if abs(out.x) > 0.75 else rng.uniform(-0.18, 0.06)) + Vector((0, 0, rng.uniform(-0.10, -0.03))))
                           @ rot('Z', rng.uniform(-30, 30)) @ rot('X', rng.uniform(52, 80)))
-            scrap = g.card(scrap_outline(rng, w, h), paint.times(0.84), paint.times(1.02), matrix)
-            scrap.n = [Vector((0, 0, 1))] * len(scrap.n)
+            scrap = leaf_fan(rng, 3, big, paint, matrix)
             rim.join(scrap)
 
     g.to_object('path', path, m)
@@ -190,30 +193,45 @@ def ground():
     g.export(os.path.join(OUT, 'ground.glb'))
 
 
-def scrap_outline(rng, w, h):
-    """A torn square: nearly a rectangle, never quite."""
-    j = lambda k: rng.uniform(-k, k)  # noqa: E731
-    return [(w * 0.48, 0), (w * (0.5 + j(0.06)), h * (1 + j(0.07))), (-w * (0.5 + j(0.06)), h * (1 + j(0.07))), (-w * 0.48, 0)]
+def blade(w, h, lean=0.0):
+    """A pointed leaf: narrow foot, full belly, sharp tip."""
+    return [(w * 0.22, 0), (w * 0.5 + lean * 0.4, h * 0.48), (lean, h), (-w * 0.5 + lean * 0.4, h * 0.48), (-w * 0.22, 0)]
+
+
+def leaf_fan(rng, leaves, size, paint, matrix):
+    """Leaves spreading from one foot, all on the ground's own normal so the rug shades as one sheet."""
+    fan = Part()
+    for i in range(leaves):
+        t = (i + 0.5) / leaves * 2 - 1
+        turn = -t * 52 + rng.uniform(-9, 9)
+        h = size * rng.uniform(0.27, 0.35) * (1 - 0.18 * abs(t))
+        w = size * rng.uniform(0.20, 0.27)
+        tone = paint.times(rng.uniform(0.965, 1.03))
+        fan.join(g.card(blade(w, h, rng.uniform(-0.03, 0.03) * size), tone.times(0.88), tone.times(1.03),
+                        matrix @ T((t * 0.05 * size, 0, i * 0.004)) @ rot('Z', turn)))
+    fan.n = [Vector((0, 0, 1))] * len(fan.n)
+    return fan
 
 
 def grass():
-    """One tuft of the rug. The game scatters thousands of these."""
+    """
+    Two tufts for the game to scatter: a full one, and a cheap one for further off.
+    Their sun colour is near white, because each copy is tinted with the ground's
+    colour where it stands; the shade colour is the grass's own sun-to-shade ratio.
+    """
     m = g.reset()
-    rng = g.seeded(11)
-    part = Part()
-    for i in range(8):
-        a = math.radians(i * 137.5)
-        r = 0.30 * math.sqrt((i + 0.5) / 8)
-        w, h = rng.uniform(0.20, 0.30), rng.uniform(0.24, 0.34)
-        # Scraps lean back and mostly face the home camera, so they read as torn squares, not spikes.
-        matrix = (T((r * math.cos(a), r * math.sin(a), -0.05))
-                  @ rot('Z', rng.uniform(-34, 34)) @ rot('X', rng.uniform(58, 84)))
-        paint = c.GRASS.times(rng.uniform(0.95, 1.035))
-        scrap = g.card(scrap_outline(rng, w, h), paint.times(0.88), paint.times(1.02), matrix)
-        # Every scrap takes the ground's own normal: the rug shades as one sheet.
-        scrap.n = [Vector((0, 0, 1))] * len(scrap.n)
-        part.join(scrap)
-    g.to_object('grass', part, m)
+    neutral = Paint((1, 1, 1), tuple(b / a for a, b in zip(c.GRASS.sun, c.GRASS.shade)))
+    neutral.shade = tuple(min(1.0, v) for v in neutral.shade)
+    for name, fans, leaves, wide in (('grass', 3, 4, 1.0), ('grass_far', 2, 3, 1.55)):
+        rng = g.seeded(11)
+        part = Part()
+        for i in range(fans):
+            a = math.radians(i * 137.5 + 40)
+            r = 0.15 * math.sqrt(i)
+            matrix = (T((r * math.cos(a), r * math.sin(a), -0.05)) @ rot('Z', rng.uniform(-32, 32))
+                      @ rot('X', rng.uniform(52, 78)) @ Matrix.Scale(wide, 4, (1, 0, 0)))
+            part.join(leaf_fan(rng, leaves, 1.0, neutral, matrix))
+        g.to_object(name, part, m)
     g.export(os.path.join(OUT, 'grass.glb'))
 
 
@@ -256,74 +274,182 @@ def tree():
     g.export(os.path.join(OUT, 'tree.glb'))
 
 
-LEAF = [(0.16, 0), (0.42, 0.28), (0.5, 0.6), (0.34, 0.9), (0.0, 1.0), (-0.34, 0.9), (-0.5, 0.6), (-0.42, 0.28), (-0.16, 0)]
+LEAF = [(0.18, 0), (0.5, 0.42), (0.36, 0.84), (0.0, 1.0), (-0.36, 0.84), (-0.5, 0.42), (-0.18, 0)]
 
-BUSH_CLUMPS = [((0, 0.05, 0.66), 0.80), ((-0.58, 0.05, 0.52), 0.62), ((0.60, -0.02, 0.50), 0.60),
-               ((0.08, -0.34, 0.50), 0.62), ((-0.16, 0.42, 0.56), 0.62)]
+# One big dome with low bulges, so the outline is round but not a plain ball.
+BUSH_CLUMPS = [((0, 0, 0.68), 0.86), ((-0.50, -0.10, 0.52), 0.60), ((0.50, -0.12, 0.50), 0.60),
+               ((0.04, -0.42, 0.54), 0.58), ((-0.05, 0.42, 0.56), 0.60)]
+GOLD_CLUMPS = [((0, 0, 0.56), 0.70), ((-0.44, -0.08, 0.40), 0.48), ((0.42, -0.10, 0.44), 0.50)]
 
 
-def bush():
-    m = g.reset()
-    rng = g.seeded(8)
+def leafy_dome(clumps, seed, top, low, deep):
+    """Overlapping balls of small leaf cards. Each ball's cards take the ball's normals."""
+    rng = g.seeded(seed)
     part = Part()
-    for number, (centre, radius) in enumerate(BUSH_CLUMPS):
+    height = max(p[2] + r for p, r in clumps)
+
+    def tone(z, n):
+        """Dark where it meets the grass, light on the crown."""
+        return deep.blend(low, smooth(0.02, 0.34, z / height)).blend(top, smooth(0.35, 0.95, 0.65 * z / height + 0.35 * n))
+
+    for number, (centre, radius) in enumerate(clumps):
         centre = Vector(centre)
         clump = Part()
-        count = int(120 * radius)
+        count = int(520 * radius * radius)
         for i in range(count):
             # Even spread of directions over the ball.
             z = 1 - 2 * (i + 0.5) / count
             a = i * 2.39996 + number
             s = math.sqrt(1 - z * z)
             d = Vector((s * math.cos(a), s * math.sin(a), z))
-            root = centre + d * radius * 0.84
-            if root.z < 0.02 or any(o != number and (root - Vector(p)).length < r * 0.72
-                                    for o, (p, r) in enumerate(BUSH_CLUMPS)):
+            root = centre + d * radius * 0.93
+            if root.z < 0.0 or any(o != number and (root - Vector(p)).length < r * 0.86
+                                   for o, (p, r) in enumerate(clumps)):
                 continue
-            # The leaf lies on the ball, tip turned a little out and down like a shingle.
+            # The leaf lies on the ball like a shingle, its tip turned a little outwards.
             down = Vector((0, 0, -1)) - d * -d.z
             down = down.normalized() if down.length > 0.45 else Vector((math.cos(a), math.sin(a), 0))
-            tip = (Matrix.Rotation(rng.uniform(-1.2, 1.2), 3, d) @ down + d * (rng.uniform(0.10, 0.34) if d.z < 0.5 else 0.03)).normalized()
+            tip = (Matrix.Rotation(rng.uniform(-1.0, 1.0), 3, d) @ down + d * rng.uniform(0.06, 0.30)).normalized()
             side = tip.cross(d).normalized()
-            face = side.cross(tip)
-            frame = Matrix((side, tip, face)).transposed().to_4x4()
-            w, h = rng.uniform(0.32, 0.44), rng.uniform(0.34, 0.46)
-            paint = c.BUSH_LOW.blend(c.BUSH_TOP, smooth(-0.55, 0.75, d.z + rng.uniform(-0.12, 0.12)))
-            clump.join(g.card([(x * w, y * h) for x, y in LEAF], paint.times(0.97), paint, T(root) @ frame))
+            frame = Matrix((side, tip, side.cross(tip))).transposed().to_4x4()
+            w, h = rng.uniform(0.16, 0.22), rng.uniform(0.17, 0.23)
+            paint = tone(root.z, d.z).times(rng.uniform(0.96, 1.03))
+            clump.join(g.card([(x * w, y * h) for x, y in LEAF], paint.times(0.96), paint, T(root) @ frame))
         g.sphere_normals(clump, centre, (radius, radius, radius), up=0.12)
         part.join(clump)
-        part.join(g.ball(radius * 0.90, c.BUSH_LOW, 14, 9), T(centre))
+        core = Part().join(g.ball(radius * 0.92, low, 16, 10), T(centre))
+        core.recolour(lambda p, n, paint: tone(p.z, n.z).times(0.97))
+        part.join(core)
     part.v = [Vector((v.x, v.y, max(v.z, -0.02))) for v in part.v]
-    g.to_object('bush', part, m)
+    return part
+
+
+def bush():
+    m = g.reset()
+    g.to_object('bush', leafy_dome(BUSH_CLUMPS, 8, c.BUSH_TOP, c.BUSH_LOW, c.BUSH_DEEP), m)
     g.export(os.path.join(OUT, 'bush.glb'))
 
 
-# ------------------------------------------------------------------- rock ---
+def bush_yellow():
+    m = g.reset()
+    g.to_object('bush_yellow', leafy_dome(GOLD_CLUMPS, 21, c.GOLD_TOP, c.GOLD_LOW, c.GOLD_DEEP), m)
+    g.export(os.path.join(OUT, 'bush_yellow.glb'))
+
+
+# ------------------------------------------------------------------ rocks ---
+
+def boulder(rng, size, points=22, bevel=0.007):
+    """A cut stone: the hull of scattered points, small facets merged into flat planes, edges caught by light."""
+    bm = bmesh.new()
+    for i in range(points):
+        z = 1 - 2 * (i + 0.5) / points
+        a = i * 2.39996 + rng.uniform(-0.4, 0.4)
+        s = math.sqrt(1 - z * z)
+        k = rng.uniform(0.86, 1.08)
+        bm.verts.new((s * math.cos(a) * size[0] * k, s * math.sin(a) * size[1] * k, max(-0.12, z * k) * size[2]))
+    hull = bmesh.ops.convex_hull(bm, input=list(bm.verts))
+    inside = {e for e in hull['geom_interior'] + hull['geom_unused'] if isinstance(e, bmesh.types.BMVert)}
+    bmesh.ops.delete(bm, geom=list(inside), context='VERTS')
+    bmesh.ops.dissolve_limit(bm, angle_limit=0.20, verts=list(bm.verts), edges=list(bm.edges))
+
+    def paint(face):
+        n = face.normal.normalized()
+        # Tops pale, sides deeper, and no two neighbours quite alike.
+        t = 0.70 * max(0, n.z) + 0.22 * max(0, -n.y) + 0.26 * math.sin(n.x * 11 + n.y * 7 + n.z * 5)
+        return c.ROCK.times(0.74).blend(c.ROCK_LIGHT, max(0, min(1, t)))
+
+    stone = g.bevelled(bm, paint, 0)
+    return edge_lit(stone, bevel) if bevel > 0 else stone
+
+
+def edge_lit(stone, width):
+    """A thin pale blue line just inside the edges of upward planes, where cut stone catches the sky."""
+    out = Part()
+    for f in stone.f:
+        n = stone.n[f[0]]
+        pts = [stone.v[i] for i in f]
+        paint = Paint(stone.sun[f[0]], stone.shade[f[0]])
+        middle = sum(pts, Vector()) / len(pts)
+        reach = min((p - middle).length for p in pts)
+        k = max(0.0, 1 - 1.6 * width / max(reach, 1e-4))
+        inner = [middle + (p - middle) * k for p in pts]
+        light = paint.blend(c.ROCK_EDGE, 0.75 * smooth(-0.1, 0.6, n.z))
+        out.add(inner, [n] * len(inner), [paint] * len(inner), [range(len(inner))])
+        for i in range(len(pts)):
+            j = (i + 1) % len(pts)
+            out.add([pts[i], pts[j], inner[j], inner[i]], [n] * 4, [light] * 4, [range(4)])
+    return out
+
 
 def rock():
     m = g.reset()
-    points = [(-0.78, -0.34, 0), (-0.70, 0.40, 0), (0.05, 0.62, 0), (0.72, 0.34, 0), (0.80, -0.22, 0), (0.18, -0.62, 0),
-              (-0.60, -0.10, 0.46), (-0.34, 0.26, 0.66), (0.22, 0.30, 0.62), (-0.06, -0.22, 0.52),
-              (0.62, 0.08, 0.36), (0.40, -0.30, 0.34)]
-    bm = bmesh.new()
-    for p in points:
-        bm.verts.new(p)
-    hull = bmesh.ops.convex_hull(bm, input=list(bm.verts))
-    bmesh.ops.delete(bm, geom=list({e for e in hull['geom_interior'] if isinstance(e, bmesh.types.BMVert)}), context='VERTS')
-    bmesh.ops.dissolve_limit(bm, angle_limit=0.16, verts=list(bm.verts), edges=list(bm.edges))
-    for v in bm.verts:
-        v.co = Vector((v.co.x, v.co.y, v.co.z * 1.25 - 0.03))
-    rng = g.seeded(2)
-    tones = {}
-
-    def paint(face):
-        key = tuple(round(x, 1) for x in face.normal)
-        tones.setdefault(key, rng.uniform(-0.05, 0.05))
-        # Each plane is its own flat tone: tops pale, sides deeper.
-        return c.ROCK.times(0.86).blend(c.ROCK_LIGHT, max(0, min(1, face.normal.z ** 2 + tones[key])))
-
-    g.to_object('rock', g.bevelled(bm, paint, 0), m)
+    rng = g.seeded(12)
+    p = Part()
+    p.join(boulder(rng, (0.46, 0.38, 0.52)), T((-0.28, 0.06, 0.0)) @ rot('Z', 20))
+    p.join(boulder(rng, (0.36, 0.31, 0.34)), T((0.36, -0.02, 0.0)) @ rot('Z', -35))
+    p.join(boulder(rng, (0.21, 0.18, 0.19), 16, 0.005), T((0.02, -0.40, 0.0)) @ rot('Z', 70))
+    g.to_object('rock', p, m)
     g.export(os.path.join(OUT, 'rock.glb'))
+
+
+# --------------------------------------------------------------- dressing ---
+
+LETTER_SPOT = (1.25, 0.5)  # game x, z of the letter block: see src/world/testScene.ts
+COTTAGE_SPOT = (-4.7, -9.4)
+
+
+def dressing():
+    """Flowers on the grass and pebbles along the path, placed here because the path's shape lives here."""
+    m = g.reset()
+    rng = g.seeded(31)
+
+    def flower(size):
+        f = Part()
+        f.join(g.tube((0, 0, -0.1), (0.01, 0, 0.30), 0.010, 0.008, c.GRASS_OLIVE, 5))
+        for i in range(5):
+            petal = g.card([(0.022, 0), (0.05, 0.07), (0.028, 0.125), (-0.028, 0.125), (-0.05, 0.07), (-0.022, 0)],
+                           c.PETAL.times(0.95), c.PETAL, T((0.01, 0, 0.30)) @ rot('Z', i * 72) @ rot('X', 20))
+            petal.n = [Vector((0, 0, 1))] * len(petal.n)
+            f.join(petal)
+        f.join(g.ball(0.036, c.STRAW, 7, 5, (1, 1, 0.7)), T((0.01, 0, 0.312)))
+        return Part().join(f, Matrix.Scale(size, 4))
+
+    flowers = Part()
+    # Small drifts, not an even sprinkle.
+    drifts = [(-6.6, 0.6), (-3.6, -2.0), (0.6, -4.4), (3.9, -4.0), (6.6, -3.6), (2.0, 4.7), (6.2, 3.0), (-8.6, -4.0),
+              (-1.6, -9.6), (8.6, -8.0), (1.4, -10.5), (-3.8, 7.6)]
+    for cx, cz in drifts:
+        for _ in range(rng.choice((2, 3, 4))):
+            x, z = cx + rng.gauss(0, 0.55), cz + rng.gauss(0, 0.45)
+            near_block = math.hypot(x - LETTER_SPOT[0], z - LETTER_SPOT[1]) < 2.8
+            near_house = math.hypot(x - COTTAGE_SPOT[0], z - COTTAGE_SPOT[1]) < 3.0
+            if path_distance(x, z) < 0.22 or near_block or near_house:
+                continue
+            flowers.join(flower(rng.uniform(0.85, 1.12)),
+                         T((x, -z, hills(x, z) + GRASS_LIFT)) @ rot('Z', rng.uniform(0, 72)) @ rot('X', rng.uniform(8, 24)))
+
+    pebbles = Part()
+    placed = []
+    for _ in range(9000):
+        x, z = rng.uniform(-13, 13), rng.uniform(-8, 9)
+        d = path_distance(x, z)
+        if not -0.42 < d < -0.12 or math.hypot(x - LETTER_SPOT[0], z - LETTER_SPOT[1]) < 1.9:
+            continue
+        if math.hypot(x + 4.45, z + 6.7) < 1.5 or any(math.hypot(x - a, z - b) < gap for a, b, gap in placed):
+            continue
+        # A pebble with one or two small companions, then a long gap.
+        placed.append((x, z, rng.uniform(1.1, 2.3)))
+        for k in range(rng.choice((1, 2, 2, 3))):
+            size = rng.uniform(0.13, 0.20) * (1 if k == 0 else 0.55)
+            px, pz = (x, z) if k == 0 else (x + rng.uniform(-0.26, 0.26), z + rng.uniform(-0.2, 0.2))
+            if path_distance(px, pz) > -0.08:
+                continue
+            stone = boulder(rng, (size, size * 0.8, size * 0.9), 11, 0)
+            pebbles.join(stone, T((px, -pz, hills(px, pz))) @ rot('Z', rng.uniform(0, 360)))
+    print('dressing', len(placed), 'pebble groups')
+    g.to_object('flowers', flowers, m)
+    g.to_object('pebbles', pebbles, m)
+    g.export(os.path.join(OUT, 'dressing.glb'))
 
 
 # ---------------------------------------------------------------- cottage ---
@@ -502,7 +628,7 @@ def chuck():
         if n.y > -0.1:
             return paint
         d = min(math.hypot(p.x - sx * 0.245, (p.z - HEAD_Z + 0.115) * 1.25) for sx in (-1, 1))
-        return paint.blend(c.BLUSH, 0.75 * smooth(0.13, 0.03, d))
+        return paint.blend(c.BLUSH, 0.55 * smooth(0.12, 0.04, d))
 
     head.recolour(flush)
 
@@ -529,8 +655,8 @@ def chuck():
 
     eye_z = HEAD_Z + 0.035
     for sx in (-1, 1):
-        head.join(oval(sx * 0.118, eye_z, 0.094, 0.118, c.WHITE, 0.006))
-        head.join(oval(sx * 0.106, eye_z - 0.004, 0.054, 0.074, c.INK, 0.012))
+        head.join(oval(sx * 0.094, eye_z, 0.088, 0.112, c.WHITE, 0.006))
+        head.join(oval(sx * 0.090, eye_z - 0.002, 0.070, 0.092, c.INK, 0.012))
         head.join(g.ball(0.085, c.SKIN, 12, 8, (0.62, 0.8, 1.05)), T((sx * 0.405, 0.03, HEAD_Z - 0.03)))
         head.join(g.ball(0.045, c.BLUSH, 10, 6, (0.5, 0.7, 1.05)), T((sx * 0.452, -0.012, HEAD_Z - 0.03)))
     head.join(g.ball(0.036, c.BLUSH.blend(c.SKIN, 0.4), 10, 7, (1.2, 0.8, 0.85)), T((0, -0.352, HEAD_Z - 0.075)))
@@ -583,12 +709,12 @@ def chuck():
 
     # --- body, pivot at the hips -------------------------------------------
     body = Part()
-    body.join(g.lathe([(0.0, 0.04), (0.155, 0.04), (0.165, 0.17), (0.0, 0.17)], 12, [c.BLUE, c.BLUE, c.BLUE], smooth=False, squash=0.82))
-    body.join(g.lathe([(0.168, 0.13), (0.150, 0.26), (0.088, 0.36), (0.0, 0.37)], 14, [c.CREAM] * 3, smooth=False, squash=0.80))
-    body.join(g.lathe([(0.170, 0.135), (0.172, 0.165)], 14, [c.TIMBER_DARK], squash=0.83))
+    body.join(g.lathe([(0.0, 0.04), (0.186, 0.04), (0.192, 0.145), (0.0, 0.145)], 12, [c.BLUE, c.BLUE, c.BLUE], smooth=False, squash=0.82))
+    body.join(g.lathe([(0.202, 0.13), (0.186, 0.26), (0.118, 0.36), (0.0, 0.37)], 14, [c.CREAM] * 3, smooth=False, squash=0.80))
+    body.join(g.lathe([(0.205, 0.135), (0.207, 0.165)], 14, [c.TIMBER_DARK], squash=0.83))
     # The vest wraps the back and stops short of the middle in front.
     bm = bmesh.new()
-    columns, levels = 13, [(0.196, 0.115), (0.186, 0.25), (0.115, 0.365)]
+    columns, levels = 13, [(0.234, 0.110), (0.224, 0.25), (0.146, 0.365)]
     grid = []
     for r, z in levels:
         grid.append([bm.verts.new((r * math.sin(a), -r * 0.86 * math.cos(a), z))
@@ -605,16 +731,16 @@ def chuck():
     # --- limbs, pivots at shoulder and hip ----------------------------------
     def arm(sx):
         a = Part()
-        a.join(g.tube((0, 0, 0.012), (sx * 0.062, 0, -0.075), 0.056, 0.060, c.CREAM))
-        a.join(g.tube((sx * 0.050, 0, -0.06), (sx * 0.110, -0.012, -0.165), 0.036, 0.034, c.SKIN))
-        a.join(g.ball(0.074, c.SKIN, 13, 9), T((sx * 0.128, -0.018, -0.205)))
-        a.join(g.ball(0.028, c.SKIN, 8, 6), T((sx * 0.092, -0.075, -0.180)))
+        a.join(g.tube((0, 0, 0.012), (sx * 0.066, 0, -0.078), 0.072, 0.078, c.CREAM))
+        a.join(g.tube((sx * 0.050, 0, -0.06), (sx * 0.112, -0.012, -0.165), 0.054, 0.052, c.SKIN))
+        a.join(g.ball(0.086, c.SKIN, 13, 9), T((sx * 0.128, -0.018, -0.205)))
+        a.join(g.ball(0.032, c.SKIN, 8, 6), T((sx * 0.090, -0.088, -0.180)))
         return a
 
     def leg(sx):
         a = Part()
-        a.join(g.tube((0, 0, -0.10), (0, 0, 0.09), 0.088, 0.078, c.BLUE))
-        a.join(g.tube((0, 0, -0.18), (0, 0, -0.08), 0.046, 0.046, c.SKIN))
+        a.join(g.tube((0, 0, -0.10), (0, 0, 0.09), 0.098, 0.092, c.BLUE))
+        a.join(g.tube((0, 0, -0.18), (0, 0, -0.08), 0.056, 0.056, c.SKIN))
         a.join(g.lathe([(0.066, -0.225), (0.070, -0.155), (0.0, -0.15)], 10, [c.BOOT, c.BOOT.edge(0.5)]))
         a.join(g.ball(0.098, c.BOOT, 12, 8, (0.92, 1.38, 0.72)), T((sx * 0.006, -0.042, -0.232)))
         a.join(g.lathe([(0.0, -0.300), (0.088, -0.300), (0.094, -0.272)], 12, [c.TIMBER_DARK, c.TIMBER_DARK], squash=1.42),
@@ -628,10 +754,10 @@ def chuck():
     parts = {
         'body': trunk,
         'head': g.to_object('head', Part().join(head, Matrix.Scale(1.2, 4)), m, trunk, (0, 0, 0.315)),
-        'armL': g.to_object('armL', arm(1), m, trunk, (0.140, 0, 0.300)),
-        'armR': g.to_object('armR', arm(-1), m, trunk, (-0.140, 0, 0.300)),
-        'legL': g.to_object('legL', leg(1), m, root, (0.086, 0, hip)),
-        'legR': g.to_object('legR', leg(-1), m, root, (-0.086, 0, hip)),
+        'armL': g.to_object('armL', arm(1), m, trunk, (0.172, 0, 0.295)),
+        'armR': g.to_object('armR', arm(-1), m, trunk, (-0.172, 0, 0.295)),
+        'legL': g.to_object('legL', leg(1), m, root, (0.097, 0, hip)),
+        'legR': g.to_object('legR', leg(-1), m, root, (-0.097, 0, hip)),
     }
     animate(parts)
     g.export(os.path.join(OUT, 'chuck.glb'))
@@ -685,7 +811,7 @@ def animate(parts):
     clip('walk', 14, walk)
 
 
-BUILDERS = {'ground': ground, 'grass': grass, 'tree': tree, 'bush': bush, 'rock': rock,
+BUILDERS = {'ground': ground, 'grass': grass, 'tree': tree, 'bush': bush, 'bush_yellow': bush_yellow, 'dressing': dressing, 'rock': rock,
             'cottage': cottage, 'block': block, 'chuck': chuck}
 
 if __name__ == '__main__':
