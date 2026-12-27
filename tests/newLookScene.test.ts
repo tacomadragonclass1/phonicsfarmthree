@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { BlockState } from '../src/core/contracts';
 import { applyGouache, GouacheMaterial, SHADE_ATTRIBUTE } from '../src/assets/look/GouacheMaterial';
+import { boxOnScreen, overlaps } from '../src/camera/onScreen';
 import { BlockView } from '../src/world/BlockView';
 import { CharacterView } from '../src/world/CharacterView';
 import { buildRug, scatterTufts } from '../src/world/GrassRug';
@@ -105,5 +106,47 @@ describe('CharacterView', () => {
     view.setCarrying(false);
     settle();
     for (const arm of arms) expect(hand(arm).y).toBeLessThan(-0.99);
+  });
+});
+
+describe('a carried letter', () => {
+  it('goes above his hat when his back is to the camera, and to his chest otherwise', () => {
+    const clip = (name: string): THREE.AnimationClip => new THREE.AnimationClip(name, 1, []);
+    const view = new CharacterView({
+      model: new THREE.Group(), clips: new Map([['idle', clip('idle')], ['walk', clip('walk')]]),
+      carryOffset: [0, 0.3, 0.5], holdUpOffset: [0, 1.5, 0],
+    });
+    const heightFacing = (yaw: number): number => {
+      view.setFacing(yaw);
+      for (let i = 0; i < 240; i += 1) view.update(1 / 60);
+      return view.carryAnchor.position.y;
+    };
+    view.setCameraYaw(Math.PI);
+    view.setFacing(Math.PI);
+    expect(heightFacing(Math.PI)).toBeCloseTo(0.3, 6); // empty hands stay down
+    view.setCarrying(true);
+    expect(heightFacing(Math.PI)).toBeCloseTo(1.5, 3);
+    expect(heightFacing(0)).toBeCloseTo(0.3, 3);
+    expect(heightFacing(Math.PI / 2)).toBeCloseTo(0.3, 3);
+  });
+});
+
+describe('boxOnScreen', () => {
+  const camera = new THREE.PerspectiveCamera(45, 2, 0.1, 100);
+  camera.position.set(0, 0.5, 10);
+  camera.updateMatrixWorld();
+
+  it('finds the pixels a block covers', () => {
+    const rect = boxOnScreen(new THREE.Matrix4(), 1, camera, 200, 100);
+    if (!rect) throw new Error('the block is in view');
+    expect(rect.left + rect.right).toBeCloseTo(200, 6);
+    expect(rect.top + rect.bottom).toBeCloseTo(100, 6);
+    expect(rect.right - rect.left).toBeCloseTo(100 / (2 * Math.tan(Math.PI / 8) * 9.5), 6);
+    expect(overlaps(rect, { left: 100, top: 50, right: 200, bottom: 100 })).toBe(true);
+    expect(overlaps(rect, { left: 150, top: 50, right: 200, bottom: 100 })).toBe(false);
+  });
+
+  it('says nothing about a block behind the camera', () => {
+    expect(boxOnScreen(new THREE.Matrix4().makeTranslation(0, 0, 20), 1, camera, 200, 100)).toBeNull();
   });
 });

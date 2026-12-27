@@ -114,6 +114,16 @@ export class Hud implements Disposable {
     this.action.classList.toggle('is-ready', ready);
   }
 
+  /** Clears the button out of the way of a letter behind it. */
+  setActionAside(aside: boolean): void {
+    this.action.classList.toggle('is-aside', aside);
+  }
+
+  /** Where the button sits, for telling whether it covers something. */
+  get actionElement(): ElLike {
+    return this.action;
+  }
+
   setActionVisible(visible: boolean): void {
     this.action.classList.toggle('is-hidden', !visible);
   }

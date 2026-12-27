@@ -78,6 +78,11 @@ export class AudioEngine implements ClipBackend, Disposable {
     return this.buffers.has(key.toLowerCase());
   }
 
+  /** Seconds a clip lasts; 0 for one that is not loaded. */
+  duration(key: string): number {
+    return this.buffers.get(key.toLowerCase())?.duration ?? 0;
+  }
+
   /** A suspended context still schedules: the browser starts it once resumed. */
   play(key: string, onEnded: () => void): ClipHandle {
     const buffer = this.buffers.get(key.toLowerCase());

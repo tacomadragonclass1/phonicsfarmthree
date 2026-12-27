@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { CameraProbe, Vec3 } from '../src/core/contracts';
-import { FollowCameraRig, screenToWorld } from '../src/camera/FollowCameraRig';
+import { CLOSE_UP_EASE, FollowCameraRig, screenToWorld, type CameraPose } from '../src/camera/FollowCameraRig';
+import { CLOSE_UP, WALKING_VIEW } from '../src/camera/views';
 import { applyPose, createGameCamera } from '../src/camera/applyRig';
 
 const DEG = Math.PI / 180;
@@ -91,24 +92,13 @@ describe('FollowCameraRig', () => {
     expect(left.pose.yaw).toBeCloseTo(-55 * DEG, 10);
   });
 
-  it('yaw eases home only after yawHomeDelay of no input', () => {
+  it('never turns by itself: not when idle, not when walking', () => {
     const rig = new FollowCameraRig();
     rig.snap(ZERO);
-    rig.update(ZERO, ZERO, 1, 0.25); // offset 0.4, idle timer reset
-    for (let i = 0; i < 10; i += 1) rig.update(ZERO, ZERO, 0, 0.25);
-    expect(rig.pose.yaw).toBeCloseTo(0.4, 10); // 2.5 s is not yet past the delay
-    rig.update(ZERO, ZERO, 0, 0.25);
-    expect(rig.pose.yaw).toBeCloseTo(0.4 * Math.exp(-2.0 * 0.25), 10);
-  });
-
-  it('setHomeYaw eases toward its target instead of snapping', () => {
-    const rig = new FollowCameraRig();
-    rig.snap(ZERO);
-    rig.setHomeYaw(1.0);
-    rig.update(ZERO, ZERO, 0, 0.1);
-    expect(rig.pose.yaw).toBeCloseTo(1 * (1 - Math.exp(-1.5 * 0.1)), 10);
-    for (let i = 0; i < 100; i += 1) rig.update(ZERO, ZERO, 0, 0.1);
-    expect(rig.pose.yaw).toBeCloseTo(1.0, 6);
+    rig.update(ZERO, ZERO, 1, 0.25); // the player turns it 0.4
+    for (let i = 0; i < 600; i += 1) rig.update({ x: i * 0.1, y: 0, z: i * 0.05 }, { x: 6, y: 0, z: 3 }, 0, 0.1);
+    for (let i = 0; i < 600; i += 1) rig.update(ZERO, ZERO, 0, 0.1);
+    expect(rig.pose.yaw).toBeCloseTo(0.4, 12);
   });
 
   it('a probe at 0.5 pulls in quickly and a clear path relaxes slowly', () => {
@@ -216,7 +206,7 @@ describe('screenToWorld', () => {
 describe('applyRig', () => {
   it('creates the game camera with the fixed settings', () => {
     const camera = createGameCamera(16 / 9);
-    expect(camera.fov).toBe(32);
+    expect(camera.fov).toBe(45);
     expect(camera.near).toBe(0.3);
     expect(camera.far).toBe(400);
     expect(camera.aspect).toBeCloseTo(16 / 9, 10);
@@ -241,8 +231,8 @@ describe('applyRig', () => {
     expect(forward.dot(want)).toBeCloseTo(1, 10);
   });
 
-  it('tilt and zoom move the camera within their limits and stay put with holdView', () => {
-    const rig = new FollowCameraRig({ holdView: true });
+  it('tilt and zoom move the camera within their limits and stay put', () => {
+    const rig = new FollowCameraRig();
     rig.snap(ZERO);
     for (let i = 0; i < 600; i++) rig.update(ZERO, ZERO, 0, 1 / 60, 1, 1);
     const height = (pose: { position: Vec3; lookAt: Vec3 }) => pose.position.y - pose.lookAt.y;
@@ -262,7 +252,7 @@ describe('applyRig', () => {
   });
 
   it('resetView eases yaw, tilt and zoom back to the home view', () => {
-    const rig = new FollowCameraRig({ holdView: true, homeYaw: 0.4 });
+    const rig = new FollowCameraRig({ homeYaw: 0.4 });
     rig.snap(ZERO);
     for (let i = 0; i < 120; i++) rig.update(ZERO, ZERO, 1, 1 / 60, 1, 1);
     rig.resetView();
@@ -273,7 +263,7 @@ describe('applyRig', () => {
   });
 
   it('a full yaw range orbits all the way round, and the tilt can go below the horizon', () => {
-    const rig = new FollowCameraRig({ holdView: true, yawRange: Math.PI, pitchMin: -12 * DEG });
+    const rig = new FollowCameraRig({ yawRange: Math.PI, pitchMin: -12 * DEG });
     rig.snap(ZERO);
     let turned = 0;
     let last = rig.pose.yaw;
@@ -288,5 +278,131 @@ describe('applyRig', () => {
 
     for (let i = 0; i < 600; i++) rig.update(ZERO, ZERO, 0, 1 / 60, -1);
     expect(rig.pose.position.y).toBeLessThan(rig.pose.lookAt.y); // looking up at him
+  });
+});
+
+const FRAME = 1 / 60;
+const pitchOf = (pose: CameraPose): number => Math.asin((pose.position.y - pose.lookAt.y) / pose.distance) / DEG;
+const run = (rig: FollowCameraRig, seconds: number, at: Vec3 = ZERO, yaw = 0, pitch = 0, zoom = 0): void => {
+  for (let i = 0; i < Math.round(seconds / FRAME); i += 1) rig.update(at, ZERO, yaw, FRAME, pitch, zoom);
+};
+const walking = (): FollowCameraRig => {
+  const rig = new FollowCameraRig(WALKING_VIEW);
+  rig.snap(ZERO);
+  return rig;
+};
+
+describe('the walking view', () => {
+  it('stands where it was asked to', () => {
+    const { pose } = walking();
+    expect(pose.distance).toBeCloseTo(6.2, 10);
+    expect(pitchOf(pose)).toBeCloseTo(22, 8);
+    expect(pose.lookAt.y).toBe(1.4);
+  });
+
+  it('keeps the horizon inside the picture', () => {
+    const rig = walking();
+    const camera = createGameCamera(16 / 9);
+    applyPose(camera, rig.pose);
+    camera.updateMatrixWorld();
+    const far = new THREE.Vector3(0, camera.position.y, -1e5).project(camera);
+    expect(far.y).toBeLessThan(1);
+    expect(far.y).toBeGreaterThan(0.9);
+  });
+
+  it('limits tilt to 10-50 degrees and zoom to 4-10 m', () => {
+    const rig = walking();
+    run(rig, 5, ZERO, 0, 1, 1);
+    expect(pitchOf(rig.pose)).toBeCloseTo(50, 6);
+    expect(rig.pose.distance).toBeCloseTo(4, 6);
+    run(rig, 5, ZERO, 0, -1, -1);
+    expect(pitchOf(rig.pose)).toBeCloseTo(10, 6);
+    expect(rig.pose.distance).toBeCloseTo(10, 6);
+  });
+});
+
+describe('the close-up', () => {
+  const letter: Vec3 = { x: 0.6, y: 0.3, z: 0.2 };
+
+  it('eases in over 0.6 s to a view midway between Chuck and the letter, then back', () => {
+    const rig = walking();
+    rig.startCloseUp(CLOSE_UP, { subject: letter });
+    run(rig, CLOSE_UP_EASE / 2);
+    expect(rig.pose.distance).toBeCloseTo((6.2 + 4.4) / 2, 6);
+    run(rig, CLOSE_UP_EASE / 2 + FRAME);
+    expect(rig.pose.distance).toBeCloseTo(4.4, 8);
+    expect(pitchOf(rig.pose)).toBeCloseTo(30, 6);
+    expect(rig.pose.lookAt).toEqual({ x: 0.3, y: 0.95, z: 0.1 });
+
+    run(rig, 20); // holds for as long as nobody ends it: a conversation can be long
+    expect(rig.pose.distance).toBeCloseTo(4.4, 8);
+    rig.endCloseUp();
+    run(rig, CLOSE_UP_EASE + 2 * FRAME);
+    expect(rig.inCloseUp).toBe(false);
+    expect(rig.pose.distance).toBeCloseTo(6.2, 8);
+    expect(pitchOf(rig.pose)).toBeCloseTo(22, 6);
+    expect(rig.pose.lookAt).toEqual({ x: 0, y: 1.4, z: 0 });
+  });
+
+  it('goes back to the view the player had chosen, not to the home view', () => {
+    const rig = walking();
+    run(rig, 0.3, ZERO, 0.5, 0.5, -0.5);
+    const before = structuredClone(rig.pose);
+    rig.startCloseUp(CLOSE_UP, { subject: letter, maxSeconds: 1 });
+    run(rig, 2);
+    expect(rig.pose.distance).toBeCloseTo(before.distance, 8);
+    expect(rig.pose.yaw).toBe(before.yaw);
+    expect(rig.pose.position.y).toBeCloseTo(before.position.y, 8);
+  });
+
+  it('never turns the camera, wherever Chuck walks or the letter is', () => {
+    const rig = walking();
+    const moving = { ...letter };
+    rig.startCloseUp(CLOSE_UP, { subject: moving, maxSeconds: 1 });
+    for (let i = 0; i < 150; i += 1) {
+      const chuck = { x: Math.sin(i / 9) * 3, y: 0, z: Math.cos(i / 7) * 3 };
+      moving.x = chuck.x - 1;
+      moving.z = chuck.z + Math.sin(i);
+      const pose = rig.update(chuck, { x: 5, y: 0, z: 2 }, 0, FRAME);
+      expect(pose.yaw).toBe(Math.PI);
+      const looking = Math.atan2(pose.lookAt.x - pose.position.x, pose.lookAt.z - pose.position.z);
+      expect(Math.abs(looking)).toBeCloseTo(Math.PI, 8);
+    }
+  });
+
+  it('ends by itself after maxSeconds, but always finishes arriving', () => {
+    const rig = walking();
+    rig.startCloseUp(CLOSE_UP, { maxSeconds: 0.1 });
+    let nearest = Infinity;
+    for (let i = 0; i < 90; i += 1) nearest = Math.min(nearest, rig.update(ZERO, ZERO, 0, FRAME).distance);
+    expect(nearest).toBeCloseTo(4.4, 6);
+    expect(rig.inCloseUp).toBe(false);
+  });
+
+  it.each([['turn', 1, 0, 0], ['tilt', 0, 1, 0], ['zoom', 0, 0, -1]])('hands over at once on a %s, with no jump', (_, yaw, pitch, zoom) => {
+    for (const after of [0.25, 1, 1.4]) {
+      const rig = walking();
+      rig.startCloseUp(CLOSE_UP, { subject: letter, maxSeconds: 1 });
+      run(rig, after);
+      const before = structuredClone(rig.pose);
+      rig.update(ZERO, ZERO, yaw, FRAME, pitch, zoom);
+      expect(rig.inCloseUp).toBe(false);
+      const moved = Math.hypot(rig.pose.position.x - before.position.x, rig.pose.position.y - before.position.y, rig.pose.position.z - before.position.z);
+      expect(moved).toBeGreaterThan(0.01); // it answered on this very frame
+      expect(moved).toBeLessThan(0.25);
+      const held = rig.pose.distance;
+      run(rig, 3);
+      expect(rig.pose.distance).toBeCloseTo(held, 6); // and nothing pulls it away again
+    }
+  });
+
+  it('reset during a close-up goes to the home view', () => {
+    const rig = walking();
+    rig.startCloseUp(CLOSE_UP, { subject: letter });
+    run(rig, 1);
+    rig.resetView();
+    run(rig, 8);
+    expect(rig.pose.distance).toBeCloseTo(6.2, 4);
+    expect(pitchOf(rig.pose)).toBeCloseTo(22, 3);
   });
 });

@@ -8,6 +8,8 @@ import { AudioEngine } from './audio/AudioEngine';
 import { PhonemeSequencer } from './audio/PhonemeSequencer';
 import { FollowCameraRig, screenToWorld } from './camera/FollowCameraRig';
 import { applyPose, createGameCamera } from './camera/applyRig';
+import { boxOnScreen, overlaps, type ScreenRect } from './camera/onScreen';
+import { CLOSE_UP, WALKING_VIEW } from './camera/views';
 import { CarryRules } from './game/CarryRules';
 import { ButtonSource } from './input/ButtonSource';
 import { GamepadSource } from './input/GamepadSource';
@@ -18,9 +20,9 @@ import { PhysicsWorld } from './physics/PhysicsWorld';
 import { Hud, type ElLike } from './ui/Hud';
 import { showFpsCounter } from './ui/FpsCounter';
 import { showPadDebug } from './ui/padDebug';
-import { blockColliderCentre, buildTestScene } from './world/buildTestScene';
+import { BLOCK_SIZE, blockColliderCentre, buildTestScene } from './world/buildTestScene';
 import { PLAYER_START, WALK_LIMIT } from './world/testScene';
-import { DebugSource, installDebugHook } from './debug';
+import { DebugSource, installDebugHook, letterSeen } from './debug';
 
 const DEG = Math.PI / 180;
 /** Slow school laptops: past this many pixels per CSS pixel nobody sees a difference, but the GPU does. */
@@ -73,19 +75,7 @@ async function boot(): Promise<void> {
     const sequencer = new PhonemeSequencer(audio);
     const rules = new CarryRules({ world: physics, blocks: [block.state], pedestals: [] });
 
-    const rig = new FollowCameraRig({
-      probe: physics,
-      homeYaw: Math.PI,
-      distance: 8.8,
-      pitch: 14 * DEG,
-      lookHeight: 1.4,
-      yawRange: Math.PI,
-      yawSpeed: 2.2,
-      pitchMin: 2 * DEG,
-      pitchMax: 65 * DEG,
-      pitchSpeed: 1.2,
-      holdView: true,
-    });
+    const rig = new FollowCameraRig({ probe: physics, ...WALKING_VIEW });
     const camera = createGameCamera(canvas.clientWidth / canvas.clientHeight);
 
     const debug = new DebugSource();
@@ -99,24 +89,34 @@ async function boot(): Promise<void> {
     window.addEventListener('blur', () => input.releaseAll());
     document.addEventListener('visibilitychange', () => { if (document.hidden) input.releaseAll(); });
 
-    const showReady = (): void => hud.setActionReady(rules.focus !== null || rules.carried !== null);
+    const actionReady = (): boolean => rules.focus !== null || rules.carried !== null;
+    const showReady = (): void => hud.setActionReady(actionReady());
     rules.on('focusChanged', (target) => {
       block.view.setFocused(target !== null);
       showReady();
     });
+    /** Where the carried letter is in the world; the close-up frames it with Chuck. */
+    const carriedAt = new THREE.Vector3();
+    /** The star button's place on screen, measured when the window changes. */
+    let buttonRect: ScreenRect = { left: 0, top: 0, right: 0, bottom: 0 };
     rules.on('pickedUp', (picked: BlockState) => {
       physics.setEnabled(picked.id, false);
       block.view.attachTo(player.view.carryAnchor);
       sequencer.playSequence([picked.letter]);
+      // The sound ends the close-up. The limit is for a browser that has not unlocked sound yet.
+      rig.startCloseUp(CLOSE_UP, { subject: carriedAt, maxSeconds: audio.duration(picked.letter) + 0.3 });
       showReady();
     });
     rules.on('dropped', (dropped: BlockState) => {
+      rig.endCloseUp();
       physics.setPosition(dropped.id, blockColliderCentre(dropped.position));
       physics.setEnabled(dropped.id, true);
       block.view.attachTo(null);
       sequencer.playSequence([dropped.letter]);
       showReady();
     });
+
+    sequencer.on('sequenceFinished', () => rig.endCloseUp());
 
     const prev: Vec3 = { ...player.body.position };
     const curr: Vec3 = { ...player.body.position };
@@ -147,9 +147,11 @@ async function boot(): Promise<void> {
       player.view.setFacing(facingYaw);
       player.view.setMoving(Math.hypot(player.body.velocity.x, player.body.velocity.z) > 0.3);
       player.view.setCarrying(rules.carried !== null);
+      player.view.setCameraYaw(rig.forwardYaw);
       player.view.update(frameDt);
       block.view.update(frameDt);
 
+      player.view.carryAnchor.getWorldPosition(carriedAt);
       const pose = rig.update(player.view.root.position, player.body.velocity, yawInput, frameDt, pitchInput, zoomInput);
       const eye = pose.position;
       const under = physics.groundHeight(eye.x, eye.z, 7.9, (id) => id.startsWith('terrain')) ?? 0;
@@ -157,7 +159,19 @@ async function boot(): Promise<void> {
       applyPose(camera, pose);
       world.daylight.follow(player.view.root.position);
       renderer.render(scene, camera);
+      const letter = letterRect();
+      hud.setActionAside(letter !== null && overlaps(letter, buttonRect) && !actionReady());
       frames += 1;
+    }
+
+    /** Pixels the letter block covers. */
+    function letterRect(): ScreenRect | null {
+      const surface = renderer.domElement;
+      return boxOnScreen(block.view.body.matrixWorld, BLOCK_SIZE, camera, surface.clientWidth, surface.clientHeight);
+    }
+
+    function measureButton(): void {
+      buttonRect = (hud.actionElement as unknown as HTMLElement).getBoundingClientRect();
     }
 
     function resize(): void {
@@ -165,6 +179,7 @@ async function boot(): Promise<void> {
       renderer.setSize(surface.clientWidth, surface.clientHeight, false);
       camera.aspect = surface.clientWidth / surface.clientHeight;
       camera.updateProjectionMatrix();
+      measureButton();
     }
     window.addEventListener('resize', resize);
 
@@ -180,13 +195,19 @@ async function boot(): Promise<void> {
         copyVec(player.body.position, prev);
         copyVec(player.body.position, curr);
       },
+      reset: () => rig.resetView(),
+      letter: () => ({
+        rect: letterRect(),
+        button: { left: buttonRect.left, top: buttonRect.top, right: buttonRect.right, bottom: buttonRect.bottom },
+        ...letterSeen(camera, block.view.body, BLOCK_SIZE, player.view.root),
+      }),
       state: () => ({
         player: { ...player.body.position },
         grounded: player.body.grounded,
         focus: rules.focus?.kind === 'block' ? rules.focus.block.id : null,
         carried: rules.carried?.id ?? null,
         block: { ...block.state.position },
-        camera: { position: { ...rig.pose.position }, yaw: rig.pose.yaw, distance: rig.pose.distance },
+        camera: { position: { ...rig.pose.position }, lookAt: { ...rig.pose.lookAt }, yaw: rig.pose.yaw, distance: rig.pose.distance, closeUp: rig.inCloseUp },
         frames,
         tufts: world.tuftCount,
         triangles: renderer.info.render.triangles,
@@ -202,6 +223,7 @@ async function boot(): Promise<void> {
     window.addEventListener('keydown', unlock);
     hud.hideOverlay();
     hud.setActionVisible(!params.has('noui'));
+    measureButton();
     loop.start();
     if (params.has('fps')) {
       showFpsCounter(ui, () => `${canvas.width}x${canvas.height}  ${Math.round(renderer.info.render.triangles / 1000)}k tris`);

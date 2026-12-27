@@ -132,6 +132,11 @@ export class BlockView implements Updatable, Disposable {
     this.lift.position.y = 0;
   }
 
+  /** The block as drawn: bobbing, hopping and scaled. */
+  get body(): THREE.Object3D {
+    return this.inner;
+  }
+
   update(dt: number): void {
     if (this.disposed || dt <= 0) return;
     this.bobber.update(dt);

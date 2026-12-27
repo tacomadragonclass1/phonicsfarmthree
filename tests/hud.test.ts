@@ -182,6 +182,15 @@ describe('Hud', () => {
     expect(button.classes.has('is-ready')).toBe(false);
   });
 
+  it('the action button steps aside for a letter and comes back', () => {
+    const { hud, doc } = makeHud();
+    const button = find(doc, 'action-button');
+    hud.setActionAside(true);
+    expect(button.classes.has('is-aside')).toBe(true);
+    hud.setActionAside(false);
+    expect(button.classes.has('is-aside')).toBe(false);
+  });
+
   it('the first medal creates the tray', () => {
     const { hud, doc, root } = makeHud();
     hud.addMedal('A');

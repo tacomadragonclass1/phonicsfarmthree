@@ -15,6 +15,7 @@ import { DISTANT_TREES, LETTER_BLOCK, PLACEMENTS, PLAYER_START, WALK_LIMIT } fro
 
 const DEG = Math.PI / 180;
 const BLOCK_HALF = 0.4;
+export const BLOCK_SIZE = BLOCK_HALF * 2;
 
 export interface TestScene {
   daylight: Daylight;
@@ -111,7 +112,7 @@ export function buildTestScene(options: { scene: THREE.Scene; library: AssetLibr
   const start = { x: PLAYER_START.x, y: groundY(PLAYER_START.x, PLAYER_START.z) + 0.02, z: PLAYER_START.z };
   const chuck = library.instantiate('chuck');
   applyGouache(chuck, { ramp: [-0.25, 0.3], rim: 0.75 });
-  const view = new CharacterView({ model: chuck, clips: library.get('chuck').clips, carryOffset: [0, 0.27, 0.50] });
+  const view = new CharacterView({ model: chuck, clips: library.get('chuck').clips, carryOffset: [0, 0.27, 0.50], holdUpOffset: [0, 1.5, 0.05] });
   scene.add(view.root);
 
   const at = LETTER_BLOCK;
