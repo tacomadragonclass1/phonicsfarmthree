@@ -7,12 +7,6 @@ import { clamp, damp, dampAngle, lerp, wrapAngle } from '../core/math';
 const CROSSFADE = 0.15;
 /** Arms straight out in front, and how fast they get there. */
 const CARRY_POSE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.35, 0, 0));
-/** Arms up, holding a block above the hat. */
-const HOLD_UP_POSE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-2.7, 0, 0));
-const HOLD_UP_RATE = 9;
-/** Cosine of the angle off straight-away at which the block starts to rise, and how much more until it is up. */
-const HOLD_UP_FROM = 0;
-const HOLD_UP_SPAN = 0.35;
 const CARRY_RATE = 14;
 const DEFAULT_CARRY_OFFSET: [number, number, number] = [0, 0.9, 0.7];
 
@@ -20,8 +14,6 @@ export interface CharacterViewOptions {
   model: THREE.Object3D;
   clips: ReadonlyMap<string, THREE.AnimationClip>;
   carryOffset?: [number, number, number];
-  /** Where a block goes while his back is to the camera, so he does not hide the letter. */
-  holdUpOffset?: [number, number, number];
 }
 
 /** Draws a character. Yaw is world space, so `root` must be a direct child of the scene. */
@@ -38,11 +30,6 @@ export class CharacterView implements Updatable, Disposable {
   /** Each arm as the clip left it, before the carrying pose was laid over it. */
   private readonly clipPose: THREE.Quaternion[];
   private reach = 0;
-  private readonly carryAt: THREE.Vector3;
-  private readonly holdUpAt: THREE.Vector3;
-  private readonly armPose = new THREE.Quaternion();
-  private holdUp = 0;
-  private cameraYaw: number | null = null;
   private carrying = false;
   private moving = false;
   private facing = 0;
@@ -58,9 +45,8 @@ export class CharacterView implements Updatable, Disposable {
 
     this.root.name = 'CharacterView';
     this.carryAnchor.name = 'CarryAnchor';
-    this.carryAt = new THREE.Vector3(...(options.carryOffset ?? DEFAULT_CARRY_OFFSET));
-    this.holdUpAt = options.holdUpOffset ? new THREE.Vector3(...options.holdUpOffset) : this.carryAt;
-    this.carryAnchor.position.copy(this.carryAt);
+    const offset = options.carryOffset ?? DEFAULT_CARRY_OFFSET;
+    this.carryAnchor.position.set(offset[0], offset[1], offset[2]);
     this.root.add(options.model);
     this.root.add(this.carryAnchor);
 
@@ -106,11 +92,6 @@ export class CharacterView implements Updatable, Disposable {
     this.carrying = carrying;
   }
 
-  /** The way the camera looks, so a carried letter can be kept in its sight. */
-  setCameraYaw(yaw: number): void {
-    this.cameraYaw = yaw;
-  }
-
   update(frameDt: number): void {
     // The mixer does not rewrite a value it thinks is unchanged, so it must find its own pose here, not ours.
     this.arms.forEach((arm, i) => arm.quaternion.copy(this.clipPose[i]));
@@ -118,13 +99,8 @@ export class CharacterView implements Updatable, Disposable {
     this.arms.forEach((arm, i) => this.clipPose[i].copy(arm.quaternion));
     // Laid over whatever the clip just posed, so walking and holding need no third clip.
     this.reach = damp(this.reach, this.carrying ? 1 : 0, CARRY_RATE, frameDt);
-    // 1 when he walks straight away from the camera, 0 from side-on round to facing it.
-    const away = this.cameraYaw === null ? 0 : clamp((Math.cos(this.facing - this.cameraYaw) - HOLD_UP_FROM) / HOLD_UP_SPAN, 0, 1);
-    this.holdUp = damp(this.holdUp, this.carrying ? away : 0, HOLD_UP_RATE, frameDt);
-    this.carryAnchor.position.lerpVectors(this.carryAt, this.holdUpAt, this.holdUp);
-    this.armPose.slerpQuaternions(CARRY_POSE, HOLD_UP_POSE, this.holdUp);
     if (this.reach > 0.001) {
-      for (const arm of this.arms) arm.quaternion.slerp(this.armPose, this.reach);
+      for (const arm of this.arms) arm.quaternion.slerp(CARRY_POSE, this.reach);
     }
     if (this.facingSet) {
       this.facing = dampAngle(this.facing, this.facingTarget, PlayerTuning.turnRate, frameDt);

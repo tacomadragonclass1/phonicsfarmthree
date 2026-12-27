@@ -295,60 +295,69 @@ const walking = (): FollowCameraRig => {
 describe('the walking view', () => {
   it('stands where it was asked to', () => {
     const { pose } = walking();
-    expect(pose.distance).toBeCloseTo(6.2, 10);
-    expect(pitchOf(pose)).toBeCloseTo(22, 8);
-    expect(pose.lookAt.y).toBe(1.4);
+    expect(pose.distance).toBeCloseTo(12, 10);
+    expect(pitchOf(pose)).toBeCloseTo(40, 8);
+    expect(pose.lookAt.y).toBe(0.8);
   });
 
-  it('keeps the horizon inside the picture', () => {
+  it('shows Chuck small while walking and large close up', () => {
     const rig = walking();
     const camera = createGameCamera(16 / 9);
-    applyPose(camera, rig.pose);
-    camera.updateMatrixWorld();
-    const far = new THREE.Vector3(0, camera.position.y, -1e5).project(camera);
-    expect(far.y).toBeLessThan(1);
-    expect(far.y).toBeGreaterThan(0.9);
+    const share = (): number => {
+      applyPose(camera, rig.pose);
+      camera.updateMatrixWorld();
+      const y = (height: number): number => new THREE.Vector3(0, height, 0).project(camera).y;
+      return (y(1.45) - y(0)) / 2;
+    };
+    expect(share()).toBeGreaterThan(0.1);
+    expect(share()).toBeLessThan(0.16);
+    rig.startCloseUp(CLOSE_UP);
+    run(rig, 2);
+    expect(share()).toBeGreaterThan(0.38);
+    expect(share()).toBeLessThan(0.5);
   });
 
-  it('limits tilt to 10-50 degrees and zoom to 4-10 m', () => {
+  it('limits tilt to 10-50 degrees and zoom to 3.5-16 m', () => {
     const rig = walking();
     run(rig, 5, ZERO, 0, 1, 1);
     expect(pitchOf(rig.pose)).toBeCloseTo(50, 6);
-    expect(rig.pose.distance).toBeCloseTo(4, 6);
+    expect(rig.pose.distance).toBeCloseTo(3.5, 6);
     run(rig, 5, ZERO, 0, -1, -1);
     expect(pitchOf(rig.pose)).toBeCloseTo(10, 6);
-    expect(rig.pose.distance).toBeCloseTo(10, 6);
+    expect(rig.pose.distance).toBeCloseTo(16, 6);
   });
 });
 
 describe('the close-up', () => {
   const letter: Vec3 = { x: 0.6, y: 0.3, z: 0.2 };
 
-  it('eases in over 0.6 s to a view midway between Chuck and the letter, then back', () => {
+  it('eases in to a view midway between Chuck and the letter, then back', () => {
     const rig = walking();
     rig.startCloseUp(CLOSE_UP, { subject: letter });
     run(rig, CLOSE_UP_EASE / 2);
-    expect(rig.pose.distance).toBeCloseTo((6.2 + 4.4) / 2, 6);
+    expect(rig.pose.distance).toBeCloseTo((12 + 3.9) / 2, 6);
     run(rig, CLOSE_UP_EASE / 2 + FRAME);
-    expect(rig.pose.distance).toBeCloseTo(4.4, 8);
-    expect(pitchOf(rig.pose)).toBeCloseTo(30, 6);
-    expect(rig.pose.lookAt).toEqual({ x: 0.3, y: 0.95, z: 0.1 });
+    expect(rig.pose.distance).toBeCloseTo(3.9, 8);
+    expect(pitchOf(rig.pose)).toBeCloseTo(24, 6);
+    expect(rig.pose.lookAt).toEqual({ x: 0.3, y: 0.8, z: 0.1 });
 
     run(rig, 20); // holds for as long as nobody ends it: a conversation can be long
-    expect(rig.pose.distance).toBeCloseTo(4.4, 8);
+    expect(rig.pose.distance).toBeCloseTo(3.9, 8);
     rig.endCloseUp();
     run(rig, CLOSE_UP_EASE + 2 * FRAME);
     expect(rig.inCloseUp).toBe(false);
-    expect(rig.pose.distance).toBeCloseTo(6.2, 8);
-    expect(pitchOf(rig.pose)).toBeCloseTo(22, 6);
-    expect(rig.pose.lookAt).toEqual({ x: 0, y: 1.4, z: 0 });
+    expect(rig.pose.distance).toBeCloseTo(12, 8);
+    expect(pitchOf(rig.pose)).toBeCloseTo(40, 6);
+    expect(rig.pose.lookAt).toEqual({ x: 0, y: 0.8, z: 0 });
   });
 
   it('goes back to the view the player had chosen, not to the home view', () => {
     const rig = walking();
     run(rig, 0.3, ZERO, 0.5, 0.5, -0.5);
     const before = structuredClone(rig.pose);
-    rig.startCloseUp(CLOSE_UP, { subject: letter, maxSeconds: 1 });
+    rig.startCloseUp(CLOSE_UP, { subject: letter });
+    run(rig, 1);
+    rig.endCloseUp();
     run(rig, 2);
     expect(rig.pose.distance).toBeCloseTo(before.distance, 8);
     expect(rig.pose.yaw).toBe(before.yaw);
@@ -358,8 +367,9 @@ describe('the close-up', () => {
   it('never turns the camera, wherever Chuck walks or the letter is', () => {
     const rig = walking();
     const moving = { ...letter };
-    rig.startCloseUp(CLOSE_UP, { subject: moving, maxSeconds: 1 });
+    rig.startCloseUp(CLOSE_UP, { subject: moving });
     for (let i = 0; i < 150; i += 1) {
+      if (i === 70) rig.endCloseUp();
       const chuck = { x: Math.sin(i / 9) * 3, y: 0, z: Math.cos(i / 7) * 3 };
       moving.x = chuck.x - 1;
       moving.z = chuck.z + Math.sin(i);
@@ -370,26 +380,30 @@ describe('the close-up', () => {
     }
   });
 
-  it('ends by itself after maxSeconds, but always finishes arriving', () => {
+  it('finishes arriving even when it is ended at once', () => {
     const rig = walking();
-    rig.startCloseUp(CLOSE_UP, { maxSeconds: 0.1 });
+    rig.startCloseUp(CLOSE_UP);
+    rig.endCloseUp();
     let nearest = Infinity;
-    for (let i = 0; i < 90; i += 1) nearest = Math.min(nearest, rig.update(ZERO, ZERO, 0, FRAME).distance);
-    expect(nearest).toBeCloseTo(4.4, 6);
+    for (let i = 0; i < 120; i += 1) nearest = Math.min(nearest, rig.update(ZERO, ZERO, 0, FRAME).distance);
+    expect(nearest).toBeCloseTo(3.9, 6);
     expect(rig.inCloseUp).toBe(false);
   });
 
   it.each([['turn', 1, 0, 0], ['tilt', 0, 1, 0], ['zoom', 0, 0, -1]])('hands over at once on a %s, with no jump', (_, yaw, pitch, zoom) => {
-    for (const after of [0.25, 1, 1.4]) {
+    for (const after of [0.4, 1.2, 2]) {
       const rig = walking();
-      rig.startCloseUp(CLOSE_UP, { subject: letter, maxSeconds: 1 });
-      run(rig, after);
+      rig.startCloseUp(CLOSE_UP, { subject: letter });
+      run(rig, Math.min(after, 1.5));
+      if (after > 1.5) rig.endCloseUp();
+      run(rig, Math.max(after - 1.5, 0));
       const before = structuredClone(rig.pose);
       rig.update(ZERO, ZERO, yaw, FRAME, pitch, zoom);
       expect(rig.inCloseUp).toBe(false);
       const moved = Math.hypot(rig.pose.position.x - before.position.x, rig.pose.position.y - before.position.y, rig.pose.position.z - before.position.z);
       expect(moved).toBeGreaterThan(0.01); // it answered on this very frame
-      expect(moved).toBeLessThan(0.25);
+      // One frame of ordinary turning, tilting or zooming; a turn sweeps further from further back.
+      expect(moved).toBeLessThan(0.05 * before.distance + 0.05);
       const held = rig.pose.distance;
       run(rig, 3);
       expect(rig.pose.distance).toBeCloseTo(held, 6); // and nothing pulls it away again
@@ -402,7 +416,7 @@ describe('the close-up', () => {
     run(rig, 1);
     rig.resetView();
     run(rig, 8);
-    expect(rig.pose.distance).toBeCloseTo(6.2, 4);
-    expect(pitchOf(rig.pose)).toBeCloseTo(22, 3);
+    expect(rig.pose.distance).toBeCloseTo(12, 4);
+    expect(pitchOf(rig.pose)).toBeCloseTo(40, 3);
   });
 });

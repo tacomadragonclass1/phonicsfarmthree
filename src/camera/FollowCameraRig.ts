@@ -51,12 +51,10 @@ export interface CloseUpShot {
 export interface CloseUpOptions {
   /** Someone or something to frame together with the target; read every frame, so it may move. */
   subject?: Vec3;
-  /** Ends by itself after this many seconds, for when the event that should end it never comes. */
-  maxSeconds?: number;
 }
 
 /** Seconds to ease into a close-up, and out again. */
-export const CLOSE_UP_EASE = 0.6;
+export const CLOSE_UP_EASE = 0.9;
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const finite = (v: number) => Number.isFinite(v);
@@ -86,8 +84,9 @@ export class FollowCameraRig {
   private subject: Vec3 | null = null;
   /** 0 is the player's own view, 1 the close-up; linear in time, smoothed when read. */
   private closeness = 0;
-  private closing = false;
-  private closeUpLeft = Infinity;
+  /** Asked to end; it still finishes arriving first. */
+  private ending = false;
+  private easingOut = false;
   /** What the player's view must still make up after they took over mid-shot; fades to nothing. */
   private readonly carryOver: Vec3 = { x: 0, y: 0, z: 0 };
   private carryOverLeft = 0;
@@ -197,17 +196,17 @@ export class FollowCameraRig {
     this.homing = true;
   }
 
-  /** Ease into a close-up. It holds until endCloseUp, `maxSeconds`, or the player moves the camera. */
+  /** Ease into a close-up. It holds until endCloseUp or the player moves the camera. */
   startCloseUp(shot: CloseUpShot, options: CloseUpOptions = {}): void {
     this.shot = shot;
     this.subject = options.subject ?? null;
-    this.closeUpLeft = options.maxSeconds ?? Infinity;
-    this.closing = true;
+    this.ending = false;
+    this.easingOut = false;
   }
 
   /** Ease back to the player's view. One that is still easing in arrives first, so it never jerks. */
   endCloseUp(): void {
-    this.closeUpLeft = 0;
+    this.ending = true;
   }
 
   /** True from the start of a close-up until the camera is back. */
@@ -234,10 +233,9 @@ export class FollowCameraRig {
   private stepCloseUp(dt: number): void {
     this.carryOverLeft = Math.max(0, this.carryOverLeft - dt / CLOSE_UP_EASE);
     if (!this.shot) return;
-    this.closeUpLeft -= dt;
-    if (this.closing && this.closeness >= 1 && this.closeUpLeft <= 0) this.closing = false;
-    this.closeness = clamp(this.closeness + (this.closing ? dt : -dt) / CLOSE_UP_EASE, 0, 1);
-    if (!this.closing && this.closeness === 0) {
+    if (this.ending && this.closeness >= 1) this.easingOut = true;
+    this.closeness = clamp(this.closeness + (this.easingOut ? -dt : dt) / CLOSE_UP_EASE, 0, 1);
+    if (this.easingOut && this.closeness === 0) {
       this.shot = null;
       this.subject = null;
     }

@@ -109,28 +109,6 @@ describe('CharacterView', () => {
   });
 });
 
-describe('a carried letter', () => {
-  it('goes above his hat when his back is to the camera, and to his chest otherwise', () => {
-    const clip = (name: string): THREE.AnimationClip => new THREE.AnimationClip(name, 1, []);
-    const view = new CharacterView({
-      model: new THREE.Group(), clips: new Map([['idle', clip('idle')], ['walk', clip('walk')]]),
-      carryOffset: [0, 0.3, 0.5], holdUpOffset: [0, 1.5, 0],
-    });
-    const heightFacing = (yaw: number): number => {
-      view.setFacing(yaw);
-      for (let i = 0; i < 240; i += 1) view.update(1 / 60);
-      return view.carryAnchor.position.y;
-    };
-    view.setCameraYaw(Math.PI);
-    view.setFacing(Math.PI);
-    expect(heightFacing(Math.PI)).toBeCloseTo(0.3, 6); // empty hands stay down
-    view.setCarrying(true);
-    expect(heightFacing(Math.PI)).toBeCloseTo(1.5, 3);
-    expect(heightFacing(0)).toBeCloseTo(0.3, 3);
-    expect(heightFacing(Math.PI / 2)).toBeCloseTo(0.3, 3);
-  });
-});
-
 describe('boxOnScreen', () => {
   const camera = new THREE.PerspectiveCamera(45, 2, 0.1, 100);
   camera.position.set(0, 0.5, 10);

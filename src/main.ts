@@ -9,7 +9,7 @@ import { PhonemeSequencer } from './audio/PhonemeSequencer';
 import { FollowCameraRig, screenToWorld } from './camera/FollowCameraRig';
 import { applyPose, createGameCamera } from './camera/applyRig';
 import { boxOnScreen, overlaps, type ScreenRect } from './camera/onScreen';
-import { CLOSE_UP, WALKING_VIEW } from './camera/views';
+import { CLOSE_UP, LETTER_HOLD, WALKING_VIEW } from './camera/views';
 import { CarryRules } from './game/CarryRules';
 import { ButtonSource } from './input/ButtonSource';
 import { GamepadSource } from './input/GamepadSource';
@@ -97,14 +97,16 @@ async function boot(): Promise<void> {
     });
     /** Where the carried letter is in the world; the close-up frames it with Chuck. */
     const carriedAt = new THREE.Vector3();
+    /** Seconds the close-up stays even if he walks; after that, walking off ends it. */
+    let closeUpHold = 0;
     /** The star button's place on screen, measured when the window changes. */
     let buttonRect: ScreenRect = { left: 0, top: 0, right: 0, bottom: 0 };
     rules.on('pickedUp', (picked: BlockState) => {
       physics.setEnabled(picked.id, false);
       block.view.attachTo(player.view.carryAnchor);
       sequencer.playSequence([picked.letter]);
-      // The sound ends the close-up. The limit is for a browser that has not unlocked sound yet.
-      rig.startCloseUp(CLOSE_UP, { subject: carriedAt, maxSeconds: audio.duration(picked.letter) + 0.3 });
+      rig.startCloseUp(CLOSE_UP, { subject: carriedAt });
+      closeUpHold = Math.max(LETTER_HOLD, audio.duration(picked.letter));
       showReady();
     });
     rules.on('dropped', (dropped: BlockState) => {
@@ -115,8 +117,6 @@ async function boot(): Promise<void> {
       sequencer.playSequence([dropped.letter]);
       showReady();
     });
-
-    sequencer.on('sequenceFinished', () => rig.endCloseUp());
 
     const prev: Vec3 = { ...player.body.position };
     const curr: Vec3 = { ...player.body.position };
@@ -145,9 +145,11 @@ async function boot(): Promise<void> {
     function render(alpha: number, frameDt: number): void {
       player.view.setPose(prev, curr, alpha);
       player.view.setFacing(facingYaw);
-      player.view.setMoving(Math.hypot(player.body.velocity.x, player.body.velocity.z) > 0.3);
+      const walking = Math.hypot(player.body.velocity.x, player.body.velocity.z) > 0.3;
+      player.view.setMoving(walking);
+      closeUpHold -= frameDt;
+      if (walking && closeUpHold <= 0) rig.endCloseUp();
       player.view.setCarrying(rules.carried !== null);
-      player.view.setCameraYaw(rig.forwardYaw);
       player.view.update(frameDt);
       block.view.update(frameDt);
 

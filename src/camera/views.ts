@@ -5,20 +5,23 @@ const DEG = Math.PI / 180;
 /** Vertical, degrees. The same in every view: a view changes where the camera is, never the lens. */
 export const FIELD_OF_VIEW = 45;
 
-/** Walking about. The tilt leaves a strip of hazy sky along the top. */
+/** Walking about: high and far back, so a child sees where to go. Chuck is about a seventh of the picture's height. */
 export const WALKING_VIEW = {
   homeYaw: Math.PI,
-  distance: 6.2,
-  pitch: 22 * DEG,
-  lookHeight: 1.4,
+  distance: 12,
+  pitch: 40 * DEG,
+  lookHeight: 0.8,
   yawRange: Math.PI,
   yawSpeed: 2.2,
   pitchMin: 10 * DEG,
   pitchMax: 50 * DEG,
   pitchSpeed: 1.2,
-  distanceMin: 4,
-  distanceMax: 10,
+  distanceMin: 3.5,
+  distanceMax: 16,
 } as const satisfies FollowCameraOptions;
 
-/** Chuck with a letter, or two people talking. */
-export const CLOSE_UP: CloseUpShot = { distance: 4.4, pitch: 30 * DEG, lookHeight: 0.95 };
+/** Chuck with a letter, or two people talking: he fills nearly half the picture's height. */
+export const CLOSE_UP: CloseUpShot = { distance: 3.9, pitch: 24 * DEG, lookHeight: 0.8 };
+
+/** Seconds a letter is shown close up, even to a child who never stops walking. */
+export const LETTER_HOLD = 2;
