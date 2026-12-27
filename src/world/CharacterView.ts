@@ -27,6 +27,8 @@ export class CharacterView implements Updatable, Disposable {
   private readonly walk: THREE.AnimationAction;
   /** Arms of a puppet model, raised to hold a block; missing on a model without them. */
   private readonly arms: THREE.Object3D[];
+  /** Each arm as the clip left it, before the carrying pose was laid over it. */
+  private readonly clipPose: THREE.Quaternion[];
   private reach = 0;
   private carrying = false;
   private moving = false;
@@ -50,6 +52,7 @@ export class CharacterView implements Updatable, Disposable {
 
     this.mixer = new THREE.AnimationMixer(options.model);
     this.arms = ['armL', 'armR'].flatMap((name) => options.model.getObjectByName(name) ?? []);
+    this.clipPose = this.arms.map((arm) => arm.quaternion.clone());
     this.idle = this.mixer.clipAction(idleClip);
     this.walk = this.mixer.clipAction(walkClip);
     this.idle.play();
@@ -90,7 +93,10 @@ export class CharacterView implements Updatable, Disposable {
   }
 
   update(frameDt: number): void {
+    // The mixer does not rewrite a value it thinks is unchanged, so it must find its own pose here, not ours.
+    this.arms.forEach((arm, i) => arm.quaternion.copy(this.clipPose[i]));
     this.mixer.update(frameDt);
+    this.arms.forEach((arm, i) => this.clipPose[i].copy(arm.quaternion));
     // Laid over whatever the clip just posed, so walking and holding need no third clip.
     this.reach = damp(this.reach, this.carrying ? 1 : 0, CARRY_RATE, frameDt);
     if (this.reach > 0.001) {

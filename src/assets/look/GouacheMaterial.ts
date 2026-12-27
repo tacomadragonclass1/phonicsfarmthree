@@ -79,6 +79,8 @@ void main() {
   #endif
   float lit = smoothstep(uRamp.x, uRamp.y, facing) * getShadowMask();
   vec3 colour = mix(vShade, vColor.rgb, lit);
+  // Dark paint (letters, hair, pupils) stays dark under glow and rim light, or it reads as grey.
+  float pale = smoothstep(0.03, 0.22, max(vColor.r, max(vColor.g, vColor.b)));
   if (uBrush > 0.0) {
     float stroke = blotch(vWorld.xz * vec2(1.3, 7.0)) * 0.6 + blotch(vWorld.xz * vec2(3.1, 15.0) + 7.0) * 0.4;
     colour *= 1.0 + uBrush * (stroke - 0.5);
@@ -87,9 +89,9 @@ void main() {
     float edge = 1.0 - max(dot(n, normalize(vViewV)), 0.0);
     // Warm white, strongest on the sunny side, like light catching a painted toy.
     float rim = smoothstep(0.66, 0.80, edge) * smoothstep(-0.35, 0.35, facing);
-    colour = mix(colour, vec3(1.0, 0.93, 0.76), rim * uRim);
+    colour = mix(colour, vec3(1.0, 0.93, 0.76), rim * uRim * pale);
   }
-  colour = mix(colour, uTint, uTintAmount);
+  colour = mix(colour, uTint, uTintAmount * pale);
   gl_FragColor = vec4(colour, 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>

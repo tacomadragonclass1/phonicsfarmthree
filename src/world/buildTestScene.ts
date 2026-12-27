@@ -28,6 +28,19 @@ export function blockColliderCentre(position: Vec3): Vec3 {
   return { x: position.x, y: position.y + BLOCK_HALF, z: position.z };
 }
 
+/** Cottage floor plus its porch and step, in the cottage's own turned axes. */
+function insideCottage(x: number, z: number): boolean {
+  const place = PLACEMENTS.find((p) => p.model === 'cottage');
+  if (!place) return false;
+  const dx = x - place.x, dz = z - place.z;
+  const c = Math.cos(place.yaw * DEG), s = Math.sin(place.yaw * DEG);
+  const across = dx * c - dz * s;
+  const forward = dx * s + dz * c;
+  const house = Math.abs(across) < 2.0 && Math.abs(forward) < 1.6;
+  const porch = Math.abs(across + 0.62) < 0.95 && forward > 0 && forward < 2.95;
+  return house || porch;
+}
+
 function meshNamed(root: THREE.Object3D, name: string): THREE.Mesh {
   const node = root.getObjectByName(name);
   if (!(node instanceof THREE.Mesh)) throw new Error(`ground.glb has no mesh "${name}"`);
@@ -53,7 +66,7 @@ export function buildTestScene(options: { scene: THREE.Scene; library: AssetLibr
 
   const tuftModel = library.instantiate('grass');
   const tuftMaterial = applyGouache(tuftModel);
-  const tufts = scatterTufts(grass.geometry);
+  const tufts = scatterTufts(grass.geometry, insideCottage);
   scene.add(buildRug(meshNamed(tuftModel, 'grass').geometry, tuftMaterial, tufts));
 
   const groundY = (x: number, z: number): number => physics.groundHeight(x, z, 6) ?? 0;
@@ -83,8 +96,8 @@ export function buildTestScene(options: { scene: THREE.Scene; library: AssetLibr
 
   const start = { x: PLAYER_START.x, y: groundY(PLAYER_START.x, PLAYER_START.z) + 0.02, z: PLAYER_START.z };
   const chuck = library.instantiate('chuck');
-  applyGouache(chuck, { ramp: [-0.12, 0.3], rim: 0.75 });
-  const view = new CharacterView({ model: chuck, clips: library.get('chuck').clips, carryOffset: [0, 0.42, 0.56] });
+  applyGouache(chuck, { ramp: [-0.25, 0.3], rim: 0.75 });
+  const view = new CharacterView({ model: chuck, clips: library.get('chuck').clips, carryOffset: [0, 0.27, 0.50] });
   scene.add(view.root);
 
   const at = LETTER_BLOCK;
@@ -92,8 +105,9 @@ export function buildTestScene(options: { scene: THREE.Scene; library: AssetLibr
     id: 'block-m', letter: at.letter, position: { x: at.x, y: groundY(at.x, at.z) + 0.01, z: at.z },
     carried: false, pedestalId: null, silentDrops: false,
   };
+  // No rim light on the block: on a face seen at an angle it would fade the letter.
   const blockModel = library.instantiate('block');
-  const blockView = new BlockView({ state, model: blockModel, material: applyGouache(blockModel, { rim: 0.25 }) });
+  const blockView = new BlockView({ state, model: blockModel, material: applyGouache(blockModel) });
   scene.add(blockView.root);
   physics.addStatic({
     id: state.id, shape: { kind: 'box', halfExtents: [BLOCK_HALF, BLOCK_HALF, BLOCK_HALF] },

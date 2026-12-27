@@ -11,6 +11,8 @@ const FOCUS_RATE = 14;
 /** Inner group scale while focused, and the rate it is eased at. Colour alone read too faint. */
 const FOCUS_SCALE = 1.12;
 const FOCUS_SCALE_RATE = 14;
+/** Drawn smaller in his arms, or it would hide his face from the camera. */
+const CARRIED_SCALE = 0.68;
 
 /** `pulse` pop and `celebrate` hops. Both start and end at 0, so they never snap. */
 const PULSE_HEIGHT = 0.18;
@@ -134,7 +136,7 @@ export class BlockView implements Updatable, Disposable {
     if (this.disposed || dt <= 0) return;
     this.bobber.update(dt);
     // Only the inner group grows, so root stays at the state position.
-    this.innerScale = damp(this.innerScale, this.focused ? FOCUS_SCALE : 1, FOCUS_SCALE_RATE, dt);
+    this.innerScale = damp(this.innerScale, this.attached ? CARRIED_SCALE : this.focused ? FOCUS_SCALE : 1, FOCUS_SCALE_RATE, dt);
     this.inner.scale.setScalar(this.innerScale);
     this.material.glow = damp(this.material.glow, this.focused ? FOCUS_GLOW : 0, FOCUS_RATE, dt);
 

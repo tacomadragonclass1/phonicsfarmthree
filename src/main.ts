@@ -75,9 +75,9 @@ async function boot(): Promise<void> {
     const rig = new FollowCameraRig({
       probe: physics,
       homeYaw: Math.PI,
-      distance: 9.4,
-      pitch: 17 * DEG,
-      lookHeight: 1.25,
+      distance: 8.8,
+      pitch: 14 * DEG,
+      lookHeight: 1.4,
       yawRange: Math.PI,
       yawSpeed: 2.2,
       pitchMin: 2 * DEG,

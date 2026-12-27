@@ -42,7 +42,7 @@ class Paint:
     def times(self, k):
         return Paint(tuple(min(1, c * k) for c in self.sun), tuple(min(1, c * k) for c in self.shade))
 
-    def edge(self, t=0.45):
+    def edge(self, t=0.26):
         """The pale highlight a bevelled edge catches."""
         return Paint(mix(self.sun, rgb('#fff4d6'), t), mix(self.shade, self.sun, 0.35))
 
@@ -82,7 +82,7 @@ class Part:
         return self
 
 
-def from_bmesh(bm, paint, pale=None, smooth=False):
+def from_bmesh(bm, paint, pale=None, smooth=False, glint=0.26):
     """`paint` is a Paint or fn(face) -> Paint. `pale` is the set of bevel faces."""
     part = Part()
     bm.normal_update()
@@ -95,24 +95,24 @@ def from_bmesh(bm, paint, pale=None, smooth=False):
         for f in bm.faces:
             p = paint(f) if callable(paint) else paint
             if pale is not None and f in pale:
-                p = p.edge()
+                p = p.edge(glint)
             k = len(f.verts)
             part.add([v.co for v in f.verts], [f.normal] * k, [p] * k, [range(k)])
     bm.free()
     return part
 
 
-def bevelled(bm, paint, bevel):
+def bevelled(bm, paint, bevel, glint=0.26):
     bm.normal_update()
     sharp = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > 0.35]
     pale = set()
     if bevel > 0 and sharp:
         done = bmesh.ops.bevel(bm, geom=sharp, offset=bevel, segments=1, affect='EDGES', profile=0.5)
         pale = set(done['faces'])
-    return from_bmesh(bm, paint, pale)
+    return from_bmesh(bm, paint, pale, glint=glint)
 
 
-def box(size, paint, bevel=0.02, taper=1.0, shear=None):
+def box(size, paint, bevel=0.02, taper=1.0, shear=None, glint=0.26):
     """A chunky block standing on z = 0. `taper` scales the top, `shear` moves it."""
     sx, sy, sz = size
     bm = bmesh.new()
@@ -123,7 +123,7 @@ def box(size, paint, bevel=0.02, taper=1.0, shear=None):
         v.co = Vector((v.co.x * sx * k, v.co.y * sy * k, sz if top else 0))
         if top and shear:
             v.co += Vector((shear[0], shear[1], 0))
-    return bevelled(bm, paint, bevel)
+    return bevelled(bm, paint, bevel, glint)
 
 
 def lathe(profile, segments, paints, smooth=False, squash=1.0, wobble=None):
@@ -196,15 +196,16 @@ def sphere_normals(part, centre, radii, up=0.0):
     return part
 
 
-def card(outline, paint_root, paint_tip, matrix, cup=0.0):
+def card(outline, paint_root, paint_tip, matrix, cup=0.0, curl=0.0):
     """
     One flat cut-paper shape. `outline` is [(x, y)] with y running root to tip.
-    `cup` bends the middle up a little so it is not a perfect plane.
+    `cup` bends the middle up a little so it is not a perfect plane; `curl`
+    lifts the tip, so a bough droops and then turns up again.
     """
     m = matrix
     top = max(y for _, y in outline)
     part = Part()
-    verts = [m @ Vector((x, y, -cup * abs(x))) for x, y in outline]
+    verts = [m @ Vector((x, y, -cup * abs(x) + curl * y * y / top)) for x, y in outline]
     normal = (m.to_3x3() @ Vector((0, 0, 1))).normalized()
     paints = [paint_root.blend(paint_tip, max(0, min(1, y / top))) for _, y in outline]
     part.add(verts, [normal] * len(verts), paints, [range(len(verts))])

@@ -5,7 +5,7 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #cfdde6;
+  background: #f7fdf4;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -35,14 +35,14 @@ canvas {
   width: clamp(96px, 16vmin, 168px);
   height: clamp(96px, 16vmin, 168px);
   padding: 0;
-  border: 6px solid #2a211c;
+  border: 7px solid #fff3dc;
   border-radius: 50%;
-  background: #ffd24a;
-  box-shadow: 0 10px 24px rgba(42, 33, 28, 0.35);
+  background: #f26a2e;
+  box-shadow: 0 10px 24px rgba(125, 70, 30, 0.35);
   display: grid;
   place-items: center;
   pointer-events: auto;
-  opacity: 0.45;
+  opacity: 0.6;
   cursor: pointer;
 }
 
@@ -59,8 +59,8 @@ canvas {
 .action-button:active {
   animation: none;
   transform: scale(0.94);
-  background: #f0c138;
-  box-shadow: 0 4px 10px rgba(42, 33, 28, 0.35);
+  background: #d9581f;
+  box-shadow: 0 4px 10px rgba(125, 70, 30, 0.35);
 }
 
 /* Star glyph, no text: drawn so it reads at any size and to low vision. */
@@ -68,7 +68,7 @@ canvas {
   content: '';
   width: 56%;
   height: 56%;
-  background: #2a211c;
+  background: #fff3dc;
   clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
 }
 
@@ -93,7 +93,7 @@ canvas {
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(42, 33, 28, 0.6);
+  background: #f7fdf4;
   pointer-events: auto;
 }
 

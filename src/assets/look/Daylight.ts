@@ -2,13 +2,13 @@ import * as THREE from 'three';
 
 /** The bright haze everything far away dissolves into. Never grey. */
 export const HAZE = new THREE.Color('#f7fdf4');
-const SKY_TOP = new THREE.Color('#a9ecf7');
+const SKY_TOP = new THREE.Color('#a6eef6');
 
 const DEG = Math.PI / 180;
 /** Late morning: high enough for bright ground, low enough for shadows a child can see. */
 const ELEVATION = 47 * DEG;
 /** World yaw the light comes from, measured from +Z towards +X: in front and to the right. */
-const AZIMUTH = 58 * DEG;
+const AZIMUTH = 38 * DEG;
 const SUN_DISTANCE = 40;
 /** Half the side of the shadowed square round the player. */
 const SHADOW_REACH = 17;
@@ -22,7 +22,7 @@ export interface Daylight {
 
 /** The fog that makes distance fade to bright haze. */
 export function createHaze(): THREE.Fog {
-  return new THREE.Fog(HAZE, 20, 78);
+  return new THREE.Fog(HAZE, 20, 64);
 }
 
 function createSky(): THREE.Mesh {
@@ -36,7 +36,7 @@ function createSky(): THREE.Mesh {
     fragmentShader: `uniform vec3 uTop; uniform vec3 uHaze; varying vec3 vDir;
       void main() {
         float up = normalize(vDir).y;
-        gl_FragColor = vec4(mix(uHaze, uTop, smoothstep(0.03, 0.42, up)), 1.0);
+        gl_FragColor = vec4(mix(uHaze, uTop, smoothstep(-0.005, 0.10, up)), 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -57,7 +57,7 @@ export function createDaylight(): Daylight {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.04;
-  sun.shadow.radius = 3;
+  sun.shadow.radius = 4;
   const box = sun.shadow.camera;
   box.left = box.bottom = -SHADOW_REACH;
   box.right = box.top = SHADOW_REACH;

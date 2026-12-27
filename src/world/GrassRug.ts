@@ -14,9 +14,9 @@ export interface RugRing {
 
 /** Thick underfoot; fewer and bigger tufts further out, where nobody can count them. */
 export const RUG_RINGS: readonly RugRing[] = [
-  { from: 0, to: 15, density: 11, scale: 1 },
-  { from: 15, to: 27, density: 2.6, scale: 1.9 },
-  { from: 27, to: 46, density: 0.7, scale: 3.4 },
+  { from: 0, to: 15, density: 10, scale: 1 },
+  { from: 15, to: 27, density: 4.5, scale: 1.45 },
+  { from: 27, to: 46, density: 1.6, scale: 2.2 },
 ];
 
 export interface Tuft {
@@ -47,16 +47,26 @@ function drift(x: number, z: number): number {
 /** Multipliers on the tuft's own colours: a warm-to-cool drift, and a few fresh bright patches. */
 function tuftColour(x: number, z: number, random: () => number): [number, number, number] {
   const d = drift(x, z);
-  const value = 0.97 + 0.06 * random();
-  if (drift(x * 1.7 + 31, z * 1.7 - 12) > 0.80) return [1.0 * value, 1.2 * value, 0.62 * value];
-  return [(1 + 0.09 * d) * value, (1 + 0.015 * d) * value, (1 + 0.15 * d) * value];
+  const value = 0.975 + 0.05 * random();
+  // Fresh patches fade in at their edges, so they read as light on the rug and not as spills.
+  const patch = drift(x * 1.5 + 31, z * 1.5 - 12);
+  const fresh = Math.min(1, Math.max(0, (patch - 0.80 + 0.10 * random()) / 0.12)) * 0.75;
+  const warm: [number, number, number] = [1 + 0.09 * d, 1 + 0.015 * d, 1 + 0.15 * d];
+  const bright = [1.0, 1.2, 0.62];
+  return [0, 1, 2].map((i) => (warm[i] + (bright[i] - warm[i]) * fresh) * value) as [number, number, number];
 }
 
 /**
  * Scatter tufts evenly over the triangles of the grass mesh, so the rug follows
  * the ground and stops where the ground does: the path needs no mention here.
+ * `isCovered` keeps it from growing up through a building.
  */
-export function scatterTufts(ground: THREE.BufferGeometry, rings: readonly RugRing[] = RUG_RINGS, seed = 7): Tuft[] {
+export function scatterTufts(
+  ground: THREE.BufferGeometry,
+  isCovered: (x: number, z: number) => boolean = () => false,
+  rings: readonly RugRing[] = RUG_RINGS,
+  seed = 7,
+): Tuft[] {
   const position = ground.getAttribute('position');
   const index = ground.index;
   const random = seededRandom(seed);
@@ -79,9 +89,11 @@ export function scatterTufts(ground: THREE.BufferGeometry, rings: readonly RugRi
       if (u + v > 1) { u = 1 - u; v = 1 - v; }
       const x = ax + bx * u + cx * v;
       const z = az + bz * u + cz * v;
+      if (isCovered(x, z)) continue;
       tufts.push({
         x, y: ay + by * u + cy * v, z,
-        yaw: random() * Math.PI * 2,
+        // Never turned far from the home camera: edge-on, a square scrap reads as a spike.
+        yaw: (random() - 0.5) * 1.1,
         scale: ring.scale * (0.85 + 0.35 * random()),
         colour: tuftColour(x, z, random),
       });

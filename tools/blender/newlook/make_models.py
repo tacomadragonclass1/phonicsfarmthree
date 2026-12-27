@@ -55,7 +55,7 @@ def prism(outline, y0, y1, paint, bevel=0.02):
 # (x, game z, half width). The test scene's one path, and its turning to the cottage.
 MAIN = [(-60, 40, 2.2), (-25, 17, 1.9), (-11, 8.2, 1.8), (-5, 3.8, 1.8), (0, 0.8, 2.3), (5, -0.6, 1.7),
         (11, -2.6, 1.7), (20, -9, 1.7), (30, -20, 1.8), (36, -40, 2.0)]
-BRANCH = [(0, 0.8, 1.6), (-2.6, -1.8, 1.15), (-3.9, -4.6, 1.1)]
+BRANCH = [(0, 0.8, 1.6), (-2.6, -1.8, 1.15), (-4.45, -6.7, 1.05)]
 GRASS_LIFT = 0.10
 
 
@@ -79,7 +79,7 @@ def path_distance(x, z):
 def hills(x, z):
     r = math.hypot(x, z)
     t = smooth(15, 62, r)
-    return t * (2.6 + 2.6 * math.sin(x * 0.055 + 0.6) * math.cos(z * 0.05) + 1.7 * math.sin(x * 0.10 + z * 0.06))
+    return t * (0.6 + 1.5 * math.sin(x * 0.055 + 0.6) * math.cos(z * 0.05) + 1.0 * math.sin(x * 0.10 + z * 0.06))
 
 
 def grid_steps():
@@ -98,9 +98,9 @@ def grass_paint(x, z):
 
 
 def path_paint(x, z):
-    n = 0.5 + 0.9 * noise.noise(Vector((x * 0.22 + 9, z * 0.22, 2)))
+    n = 0.40 + 2.1 * noise.noise(Vector((x * 0.19 + 9, z * 0.26, 2)))
     streak = 0.12 * noise.noise(Vector((x * 0.9, z * 3.4, 5)))
-    return c.PATH.blend(c.PATH_RED, max(0, min(1, n + streak)))
+    return c.PATH_PALE.blend(c.PATH_RED, smooth(0, 1, n + streak))
 
 
 def ground():
@@ -161,7 +161,7 @@ def ground():
         mid = (va + vb) / 2
         if mid.length > 30 or (vb - va).length < 0.02:
             continue
-        count = max(1, round((vb - va).length / 0.075))
+        count = max(1, round((vb - va).length / 0.065))
         for k in range(count):
             p = va.lerp(vb, (k + rng.random()) / count)
             e = 0.06
@@ -169,12 +169,18 @@ def ground():
             out = Vector((-(path_distance(p.x + e, -p.y) - d), (path_distance(p.x, -p.y + e) - d), 0))
             if out.length < 1e-6:
                 continue
-            yaw = math.degrees(math.atan2(-out.x, out.y)) + rng.uniform(-32, 32)
-            w, h = rng.uniform(0.12, 0.2), rng.uniform(0.22, 0.36)
-            tilt = rng.uniform(-14, 16)
-            matrix = T(p - out.normalized() * 0.12 + Vector((0, 0, rng.uniform(0.0, 0.07)))) @ rot('Z', yaw) @ rot('X', tilt)
-            paint = grass_paint(p.x, -p.y).times(rng.uniform(0.97, 1.05))
-            scrap = g.card(scrap_outline(rng, w, h), paint.times(0.95), paint, matrix)
+            out.normalize()
+            paint = grass_paint(p.x, -p.y).times(rng.uniform(0.96, 1.03))
+            w, h = rng.uniform(0.19, 0.30), rng.uniform(0.22, 0.36)
+            if out.y < 0.3 and k % 2:
+                # Laid over the edge towards the viewer.
+                yaw = math.degrees(math.atan2(-out.x, out.y)) + rng.uniform(-20, 20)
+                matrix = T(p - out * 0.14 + Vector((0, 0, rng.uniform(0.0, 0.07)))) @ rot('Z', yaw) @ rot('X', rng.uniform(-16, 12))
+            else:
+                # Standing, leaning back, facing the home camera: the torn top makes the edge.
+                matrix = (T(p + out * rng.uniform(-0.18, 0.07) + Vector((0, 0, rng.uniform(-0.10, -0.03))))
+                          @ rot('Z', rng.uniform(-30, 30)) @ rot('X', rng.uniform(52, 80)))
+            scrap = g.card(scrap_outline(rng, w, h), paint.times(0.84), paint.times(1.02), matrix)
             scrap.n = [Vector((0, 0, 1))] * len(scrap.n)
             rim.join(scrap)
 
@@ -187,8 +193,7 @@ def ground():
 def scrap_outline(rng, w, h):
     """A torn square: nearly a rectangle, never quite."""
     j = lambda k: rng.uniform(-k, k)  # noqa: E731
-    return [(w * 0.42, 0), (w * (0.5 + j(0.08)), h * (0.9 + j(0.09))), (w * j(0.2), h * (1.0 + j(0.05))),
-            (-w * (0.5 + j(0.08)), h * (0.9 + j(0.09))), (-w * 0.42, 0)]
+    return [(w * 0.48, 0), (w * (0.5 + j(0.06)), h * (1 + j(0.07))), (-w * (0.5 + j(0.06)), h * (1 + j(0.07))), (-w * 0.48, 0)]
 
 
 def grass():
@@ -196,14 +201,15 @@ def grass():
     m = g.reset()
     rng = g.seeded(11)
     part = Part()
-    for i in range(11):
-        yaw = i * 137.5 + rng.uniform(-25, 25)
-        r = 0.27 * math.sqrt((i + 0.5) / 11)
-        w, h = rng.uniform(0.15, 0.23), rng.uniform(0.17, 0.25)
-        matrix = (T((r * math.cos(math.radians(yaw)), r * math.sin(math.radians(yaw)), -0.03))
-                  @ rot('Z', yaw - 90 + rng.uniform(-40, 40)) @ rot('X', rng.uniform(22, 58)))
-        paint = c.GRASS.times(rng.uniform(0.965, 1.04))
-        scrap = g.card(scrap_outline(rng, w, h), paint.times(0.9), paint, matrix)
+    for i in range(8):
+        a = math.radians(i * 137.5)
+        r = 0.30 * math.sqrt((i + 0.5) / 8)
+        w, h = rng.uniform(0.20, 0.30), rng.uniform(0.24, 0.34)
+        # Scraps lean back and mostly face the home camera, so they read as torn squares, not spikes.
+        matrix = (T((r * math.cos(a), r * math.sin(a), -0.05))
+                  @ rot('Z', rng.uniform(-34, 34)) @ rot('X', rng.uniform(58, 84)))
+        paint = c.GRASS.times(rng.uniform(0.95, 1.035))
+        scrap = g.card(scrap_outline(rng, w, h), paint.times(0.88), paint.times(1.02), matrix)
         # Every scrap takes the ground's own normal: the rug shades as one sheet.
         scrap.n = [Vector((0, 0, 1))] * len(scrap.n)
         part.join(scrap)
@@ -213,8 +219,9 @@ def grass():
 
 # ---------------------------------------------------------------- foliage ---
 
-BOUGH = [(0.07, 0), (0.17, 0.3), (0.33, 0.52), (0.24, 0.56), (0.30, 0.84), (0.13, 0.80), (0.0, 1.0),
-         (-0.13, 0.80), (-0.30, 0.84), (-0.24, 0.56), (-0.33, 0.52), (-0.17, 0.3), (-0.07, 0)]
+# Half of a ragged bough, root to tip; every barb points outwards.
+BARBS = [(0.05, 0), (0.12, 0.22), (0.25, 0.42), (0.17, 0.46), (0.28, 0.66), (0.19, 0.69), (0.24, 0.84), (0.13, 0.86), (0.07, 0.98)]
+BOUGH = BARBS + [(-x, y) for x, y in reversed(BARBS)]
 
 
 def tree():
@@ -227,32 +234,32 @@ def tree():
     tiers = 8
     for k in range(tiers):
         t = k / (tiers - 1)
-        z = 1.35 + 4.0 * t ** 0.92
-        reach = 1.72 * (1 - t) ** 0.85 + 0.34
+        z = 1.30 + 4.1 * t ** 0.95
+        reach = 1.75 * (1 - t) ** 0.9 + 0.36
         skirt = Part()
-        for ring, (lift, scale, count) in enumerate(((0.0, 1.0, 10), (0.13, 0.80, 8))):
+        for ring, (lift, scale, count) in enumerate(((0.0, 1.0, 11 - k // 2), (0.17, 0.70, 7))):
             for i in range(count):
-                yaw = 360 * (i + 0.5 * ring + rng.uniform(-0.2, 0.2)) / count + k * 23
-                length = reach * scale * rng.uniform(0.86, 1.12)
-                droop = -(24 + 14 * (1 - t)) + rng.uniform(-7, 7)
-                width = length * (1.02 + 0.35 * t)
+                yaw = 360 * (i + 0.5 * ring + rng.uniform(-0.22, 0.22)) / count + k * 31
+                length = reach * scale * rng.uniform(0.80, 1.08)
+                droop = -(34 + 10 * (1 - t)) + rng.uniform(-8, 8)
+                width = length * rng.uniform(1.15, 1.45)
                 outline = [(x * width, y * length) for x, y in BOUGH]
-                matrix = T((0, 0, z + lift)) @ rot('Z', yaw) @ rot('X', droop)
-                skirt.join(g.card(outline, c.PINE_LOW, c.PINE_TOP, matrix, cup=0.35))
+                matrix = T((0, 0, z + lift + rng.uniform(-0.06, 0.06))) @ rot('Z', yaw) @ rot('X', droop)
+                skirt.join(g.card(outline, c.PINE_LOW, c.PINE_TOP, matrix, cup=0.55, curl=0.26))
         # Each skirt shades as one squashed ball sitting on the trunk.
         g.sphere_normals(skirt, (0, 0, z - reach * 0.55), (reach, reach, reach * 0.8), up=0.1)
-        skirt.recolour(lambda p, n, paint: paint.times(0.86 + 0.24 * t))
+        skirt.recolour(lambda p, n, paint: paint.times(0.92 + 0.2 * t))
         part.join(skirt)
-        # A dark cone behind the boughs, so no sky shows through.
-        part.join(g.lathe([(reach * 0.62, z - reach * 0.52), (0.04, z + 0.16)], 9, [c.PINE_LOW.times(0.8)], smooth=True))
+        # A slim dark core: blocks the view through the middle, leaves gaps between the tiers.
+        part.join(g.lathe([(reach * 0.34, z - reach * 0.34), (0.04, z + 0.2)], 8, [c.PINE_LOW.times(0.8)], smooth=True))
     g.to_object('tree', part, m)
     g.export(os.path.join(OUT, 'tree.glb'))
 
 
 LEAF = [(0.16, 0), (0.42, 0.28), (0.5, 0.6), (0.34, 0.9), (0.0, 1.0), (-0.34, 0.9), (-0.5, 0.6), (-0.42, 0.28), (-0.16, 0)]
 
-BUSH_CLUMPS = [((0, 0, 0.62), 0.66), ((-0.62, 0.05, 0.42), 0.48), ((0.62, -0.02, 0.40), 0.50),
-               ((0.12, -0.42, 0.36), 0.46), ((-0.18, 0.45, 0.45), 0.5)]
+BUSH_CLUMPS = [((0, 0.05, 0.66), 0.80), ((-0.58, 0.05, 0.52), 0.62), ((0.60, -0.02, 0.50), 0.60),
+               ((0.08, -0.34, 0.50), 0.62), ((-0.16, 0.42, 0.56), 0.62)]
 
 
 def bush():
@@ -262,7 +269,7 @@ def bush():
     for number, (centre, radius) in enumerate(BUSH_CLUMPS):
         centre = Vector(centre)
         clump = Part()
-        count = int(150 * radius)
+        count = int(120 * radius)
         for i in range(count):
             # Even spread of directions over the ball.
             z = 1 - 2 * (i + 0.5) / count
@@ -275,17 +282,17 @@ def bush():
                 continue
             # The leaf lies on the ball, tip turned a little out and down like a shingle.
             down = Vector((0, 0, -1)) - d * -d.z
-            down = down.normalized() if down.length > 0.1 else Vector((math.cos(a), math.sin(a), 0))
-            tip = (Matrix.Rotation(rng.uniform(-0.8, 0.8), 3, d) @ down + d * rng.uniform(0.25, 0.7)).normalized()
+            down = down.normalized() if down.length > 0.45 else Vector((math.cos(a), math.sin(a), 0))
+            tip = (Matrix.Rotation(rng.uniform(-1.2, 1.2), 3, d) @ down + d * (rng.uniform(0.10, 0.34) if d.z < 0.5 else 0.03)).normalized()
             side = tip.cross(d).normalized()
             face = side.cross(tip)
             frame = Matrix((side, tip, face)).transposed().to_4x4()
-            w, h = rng.uniform(0.25, 0.34), rng.uniform(0.29, 0.40)
+            w, h = rng.uniform(0.32, 0.44), rng.uniform(0.34, 0.46)
             paint = c.BUSH_LOW.blend(c.BUSH_TOP, smooth(-0.55, 0.75, d.z + rng.uniform(-0.12, 0.12)))
-            clump.join(g.card([(x * w, y * h) for x, y in LEAF], paint.times(0.93), paint, T(root) @ frame))
+            clump.join(g.card([(x * w, y * h) for x, y in LEAF], paint.times(0.97), paint, T(root) @ frame))
         g.sphere_normals(clump, centre, (radius, radius, radius), up=0.12)
         part.join(clump)
-        part.join(g.ball(radius * 0.86, c.BUSH_LOW, 12, 8), T(centre))
+        part.join(g.ball(radius * 0.90, c.BUSH_LOW, 14, 9), T(centre))
     part.v = [Vector((v.x, v.y, max(v.z, -0.02))) for v in part.v]
     g.to_object('bush', part, m)
     g.export(os.path.join(OUT, 'bush.glb'))
@@ -295,8 +302,9 @@ def bush():
 
 def rock():
     m = g.reset()
-    points = [(-0.72, -0.30, 0), (-0.60, 0.42, 0), (0.10, 0.60, 0), (0.74, 0.30, 0), (0.66, -0.36, 0), (-0.05, -0.58, 0),
-              (-0.62, -0.05, 0.40), (-0.22, 0.34, 0.66), (0.34, 0.20, 0.60), (0.58, -0.10, 0.34), (0.02, -0.34, 0.52)]
+    points = [(-0.78, -0.34, 0), (-0.70, 0.40, 0), (0.05, 0.62, 0), (0.72, 0.34, 0), (0.80, -0.22, 0), (0.18, -0.62, 0),
+              (-0.60, -0.10, 0.46), (-0.34, 0.26, 0.66), (0.22, 0.30, 0.62), (-0.06, -0.22, 0.52),
+              (0.62, 0.08, 0.36), (0.40, -0.30, 0.34)]
     bm = bmesh.new()
     for p in points:
         bm.verts.new(p)
@@ -304,16 +312,17 @@ def rock():
     bmesh.ops.delete(bm, geom=list({e for e in hull['geom_interior'] if isinstance(e, bmesh.types.BMVert)}), context='VERTS')
     bmesh.ops.dissolve_limit(bm, angle_limit=0.16, verts=list(bm.verts), edges=list(bm.edges))
     for v in bm.verts:
-        v.co.z -= 0.03
+        v.co = Vector((v.co.x, v.co.y, v.co.z * 1.25 - 0.03))
     rng = g.seeded(2)
     tones = {}
 
     def paint(face):
         key = tuple(round(x, 1) for x in face.normal)
-        tones.setdefault(key, rng.uniform(-0.15, 0.15))
-        return c.ROCK.blend(c.ROCK_LIGHT, max(0, min(1, face.normal.z + tones[key])))
+        tones.setdefault(key, rng.uniform(-0.05, 0.05))
+        # Each plane is its own flat tone: tops pale, sides deeper.
+        return c.ROCK.times(0.86).blend(c.ROCK_LIGHT, max(0, min(1, face.normal.z ** 2 + tones[key])))
 
-    g.to_object('rock', g.bevelled(bm, paint, 0.022), m)
+    g.to_object('rock', g.bevelled(bm, paint, 0), m)
     g.export(os.path.join(OUT, 'rock.glb'))
 
 
@@ -352,9 +361,9 @@ def cottage():
                 tw = wide / tabs
                 x0 = max(-wide / 2, -wide / 2 + (tab - offset) * tw)
                 x1 = min(wide / 2, -wide / 2 + (tab + 1 - offset) * tw)
-                tone = c.ROOF.blend(c.ROOF_LIGHT, rng.random()).times(rng.uniform(0.95, 1.03))
+                tone = c.ROOF.blend(c.ROOF_LIGHT, rng.random()).times(rng.uniform(0.985, 1.015))
                 h = length / rows + 0.09 + rng.uniform(-0.03, 0.03)
-                p.join(g.box((x1 - x0 - 0.018, h, 0.085), tone, 0.018),
+                p.join(g.box((x1 - x0 - 0.008, h, 0.085), tone, 0.012, glint=0.07),
                        frame @ T(((x0 + x1) / 2, y, 0.02)) @ rot('X', 4.5))
         for sx in (-1, 1):
             p.join(g.box((0.13, length + 0.02, 0.2), c.HONEY, 0.025), frame @ T((sx * wide / 2, -length / 2, -0.12)))
@@ -412,13 +421,21 @@ def cottage():
 
 # ------------------------------------------------------------------ block ---
 
+def bold_font():
+    """Fredoka is one variable file; Blender only sees its light default, so cut a semibold."""
+    import subprocess
+    import tempfile
+    path = os.path.join(tempfile.mkdtemp(), 'Fredoka-SemiBold.ttf')
+    subprocess.run(['fonttools', 'varLib.instancer', FONT, 'wght=620', 'wdth=100', '-o', path], check=True, capture_output=True)
+    return path
+
+
 def glyph(letter, size):
     """A letter as flat triangles in x/z, centred, `size` tall at the x-height's own scale."""
     curve = bpy.data.curves.new('glyph', 'FONT')
-    curve.font = bpy.data.fonts.load(FONT)
+    curve.font = bpy.data.fonts.load(bold_font())
     curve.body = letter
     curve.size = 1
-    curve.offset = 0.022  # a touch bolder than the font's own regular
     curve.resolution_u = 8
     obj = bpy.data.objects.new('glyph', curve)
     bpy.context.scene.collection.objects.link(obj)
@@ -438,12 +455,14 @@ def block(letter='m'):
     p = Part()
     s = 0.4
     p.join(g.box((2 * s, 2 * s, 2 * s), c.BLOCK_FRAME, 0.05))
-    pts, faces = glyph(letter, 0.52)
+    pts, faces = glyph(letter, 0.50)
     sides = [T((0, 0, s)) @ rot('Z', a) for a in (0, 90, 180, 270)] + [T((0, 0, s)) @ rot('X', -90)]
     for frame in sides:
         inset = 0.315
         panel = g.box((2 * inset, 2 * inset, 0.03), c.BLOCK_FACE, 0.018)
         p.join(panel, frame @ T((0, -s + 0.012, 0)) @ rot('X', 90))
+        if frame is sides[-1]:
+            continue  # the top stays blank: from behind, an m there would read as a w
         n = Vector((0, -1, 0))
         part = Part().add([(x, -s - 0.0215, z) for x, z in pts], [n] * len(pts), [c.INK] * len(pts), faces)
         # Font triangles may wind either way; the glyph must face out.
@@ -541,8 +560,8 @@ def chuck():
     bmesh.ops.delete(bm, geom=doomed, context='FACES')
     head.join(g.from_bmesh(bm, c.HAIR, smooth=True))
     for i, (x, drop) in enumerate(((-0.27, 0.13), (-0.16, 0.08), (-0.04, 0.10), (0.09, 0.06), (0.2, 0.11), (0.3, 0.14))):
-        q, _ = on_face(x * 0.92, HEAD_Z + 0.20, 0.012)
-        head.join(g.lock(q + Vector((0, 0.02, 0.06)), q + Vector((0.03, -0.012, -drop)), 0.062, c.HAIR))
+        q, _ = on_face(x * 0.92, HEAD_Z + 0.19, 0.010)
+        head.join(g.lock(q + Vector((0, 0.02, 0.015)), q + Vector((0.03, -0.010, -drop * 0.8)), 0.060, c.HAIR))
     for sx in (-1, 1):
         for k, (dy, dz, reach) in enumerate(((0.02, -0.02, 0.19), (0.10, -0.10, 0.17), (0.18, -0.15, 0.13))):
             root = Vector((sx * 0.35, 0.06 + dy, HEAD_Z + 0.10))
@@ -556,11 +575,11 @@ def chuck():
     def wave(a, r):
         return Vector((0, 0, (0.035 * math.cos(2 * a) + 0.012 * math.cos(3 * a + 1)) * smooth(0.3, 0.56, r)))
 
-    hat = g.lathe([(0.30, 0.0), (0.565, -0.030), (0.580, -0.012), (0.565, 0.012), (0.325, 0.040),
-                   (0.318, 0.125), (0.300, 0.128), (0.262, 0.235), (0.13, 0.285), (0.0, 0.29)], 18,
+    hat = g.lathe([(0.33, 0.0), (0.520, -0.020), (0.534, -0.004), (0.520, 0.016), (0.345, 0.040),
+                   (0.336, 0.115), (0.318, 0.118), (0.270, 0.235), (0.13, 0.280), (0.0, 0.285)], 18,
                   [c.STRAW_UNDER, c.STRAW.edge(0.6), c.STRAW.edge(0.6), c.STRAW, c.RED, c.RED.edge(0.4), c.STRAW,
                    c.STRAW.edge(0.3), c.STRAW.edge(0.3)], wobble=wave)
-    head.join(hat, T((0, 0.035, HEAD_Z + 0.185)) @ rot('X', 9))
+    head.join(hat, T((0, 0.075, HEAD_Z + 0.190)) @ rot('X', -17))
 
     # --- body, pivot at the hips -------------------------------------------
     body = Part()
@@ -608,7 +627,7 @@ def chuck():
     trunk = g.to_object('body', body, m, root, (0, 0, hip - 0.02))
     parts = {
         'body': trunk,
-        'head': g.to_object('head', head, m, trunk, (0, 0, 0.335)),
+        'head': g.to_object('head', Part().join(head, Matrix.Scale(1.2, 4)), m, trunk, (0, 0, 0.315)),
         'armL': g.to_object('armL', arm(1), m, trunk, (0.140, 0, 0.300)),
         'armR': g.to_object('armR', arm(-1), m, trunk, (-0.140, 0, 0.300)),
         'legL': g.to_object('legL', leg(1), m, root, (0.086, 0, hip)),

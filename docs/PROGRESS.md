@@ -225,3 +225,13 @@ implementation.
 - The windmill stands on a raised mound with a level top (`WINDMILL_MOUND`, `Mound.ts`). The mound is made by lifting the terrain's own vertices before its collider is built, so the ground, paths, fence and props all follow it. Steepest slope about 20 degrees.
 - The windmill's sails are a node of their own (`tools/split-windmill-sails.py`) and turn clockwise, one turn in about 14 seconds.
 - `?mute` in the address gives a silent game, for testing where sound is unwelcome.
+
+## New look (branch `new-look`, awaiting approval)
+
+- One test scene only: path, grass rug, one tree, bush, rock, cottage, Chuck, letter block (`src/world/testScene.ts`, `buildTestScene.ts`). The village game is in `parked/village/`, complete on `main`.
+- Models: `tools/blender/newlook/build.sh [name ...]` rebuilds them (`palette.py` holds every colour, `make_models.py` the shapes). Needs `fonttools` for the letter.
+- Each vertex has a sun colour (`COLOR_0`) and a shade colour (`_SHADE`); `GouacheMaterial` blends them by light and shadow. No ambient light, no outlines, no textures.
+- Leaf cards carry the normals of the ball they sit on. `tests/newLookModels.test.ts` checks this in the exported file.
+- The block's top face is blank on purpose: an "m" there reads as "w" from behind. No rim light on the block, because it faded the letter.
+- `node tools/shoot.mjs out.png` screenshots the running scene, `python3 tools/measure.py out.png` gives its average saturation and brightness.
+- `reference/` is ignored by git and must stay that way.
