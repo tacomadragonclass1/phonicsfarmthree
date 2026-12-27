@@ -194,11 +194,11 @@ export class PhysicsWorld implements WorldQuery, CameraProbe, Disposable {
   }
 
   /** `accept` narrows the search to some World colliders by id (the terrain only, say). */
-  groundHeight(x: number, z: number, fromY: number, accept?: (id: string) => boolean): number | null {
+  groundHeight(x: number, z: number, fromY: number, accept?: (id: string) => boolean, maxDrop = GROUND_MAX_DROP): number | null {
     const ray = new RAPIER.Ray({ x, y: fromY, z }, { x: 0, y: -1, z: 0 });
     const hit = this.world.castRay(
       ray,
-      GROUND_MAX_DROP,
+      maxDrop,
       true,
       undefined,
       interactionGroups(ALL_LAYERS, Layer.World),

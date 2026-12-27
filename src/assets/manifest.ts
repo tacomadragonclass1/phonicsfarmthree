@@ -45,6 +45,13 @@ export const MODELS = {
     blocksCamera: false,
     castsShadow: false,
   },
+  hillGround: {
+    url: 'assets/models/hill_ground.glb',
+    clips: [],
+    collider: { kind: 'trimesh' },
+    blocksCamera: false,
+    castsShadow: false,
+  },
   grass: {
     url: 'assets/models/grass.glb',
     clips: [],

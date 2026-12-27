@@ -21,6 +21,9 @@ export const RUG_RINGS: readonly RugRing[] = [
   { from: 27, to: 46, density: 0.8, scale: 2.2, far: true },
 ];
 
+/** A wide place seen from the walking camera: the same all over, so no ring shows as Chuck climbs. */
+export const EVEN_RUG: readonly RugRing[] = [{ from: 0, to: 62, density: 5, scale: 1.2, far: true }];
+
 export interface Tuft {
   x: number;
   y: number;

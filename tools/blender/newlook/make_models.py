@@ -16,6 +16,7 @@ from mathutils import Matrix, Vector, noise  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import gouache as g  # noqa: E402
+import hill  # noqa: E402
 import palette as c  # noqa: E402
 from gouache import Paint, Part  # noqa: E402
 
@@ -107,25 +108,59 @@ def path_paint(x, z):
     return c.PATH_PALE.blend(c.PATH_RED, smooth(0, 1, n + streak))
 
 
-def ground():
+class TestLand:
+    """The flat test scene."""
+    name = 'ground'
+    xs = zs = grid_steps()
+    distance = staticmethod(path_distance)
+    height = staticmethod(hills)
+    paint = staticmethod(grass_paint)
+    lip_step = 0.10
+
+    @staticmethod
+    def has_lip(p):
+        return p.length <= 20
+
+
+class HillLand:
+    """Phoneme Village and CVC Land."""
+    name = 'hill_ground'
+    xs = hill.steps(hill.PLAN['bounds']['west'] - 3, hill.PLAN['bounds']['east'] + 3)
+    zs = hill.steps(hill.PLAN['bounds']['north'] - 4, hill.PLAN['bounds']['south'] + 6)
+    distance = staticmethod(hill.distance)
+    height = staticmethod(hill.height)
+    lip_step = 0.17
+
+    @staticmethod
+    def paint(x, z):
+        return hill.bank_paint(grass_paint(x, z), x, z)
+
+    @staticmethod
+    def has_lip(p):
+        return True
+
+
+def ground(land=TestLand):
     m = g.reset()
-    steps = grid_steps()
-    n = len(steps)
-    dist = [[path_distance(x, z) for z in steps] for x in steps]
+    xs, zs, path_distance, hills, grass_paint = land.xs, land.zs, land.distance, land.height, land.paint
+    dist = [[path_distance(x, z) for z in zs] for x in xs]
+
+    def up(x, z, e=0.4):
+        return Vector((hills(x - e, z) - hills(x + e, z), hills(x, z + e) - hills(x, z - e), 2 * e)).normalized()
 
     path, grass = Part(), Part()
     path_index, grass_index = {}, {}
 
     def path_vertex(i, j):
         if (i, j) not in path_index:
-            x, z = steps[i], steps[j]
+            x, z = xs[i], zs[j]
             path_index[i, j] = len(path.v)
-            path.add([(x, -z, hills(x, z))], [(0, 0, 1)], [path_paint(x, z)], [])
+            path.add([(x, -z, hills(x, z))], [up(x, z)], [path_paint(x, z)], [])
         return path_index[i, j]
 
     def grass_vertex(i, j):
         if (i, j) not in grass_index:
-            x, z = steps[i], steps[j]
+            x, z = xs[i], zs[j]
             # A corner that falls on the path slides back to the path's edge.
             for _ in range(4):
                 d = path_distance(x, z)
@@ -137,13 +172,11 @@ def ground():
                 k = gx * gx + gz * gz or 1
                 x, z = x - d * gx / k, z - d * gz / k
             grass_index[i, j] = len(grass.v)
-            e = 0.5
-            normal = Vector((hills(x - e, z) - hills(x + e, z), hills(x, z + e) - hills(x, z - e), 2 * e))
-            grass.add([(x, -z, hills(x, z) + GRASS_LIFT)], [normal.normalized()], [grass_paint(x, z)], [])
+            grass.add([(x, -z, hills(x, z) + GRASS_LIFT)], [up(x, z)], [grass_paint(x, z)], [])
         return grass_index[i, j]
 
-    for i in range(n - 1):
-        for j in range(n - 1):
+    for i in range(len(xs) - 1):
+        for j in range(len(zs) - 1):
             corners = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)]
             ds = [dist[a][b] for a, b in corners]
             if min(ds) < 0.5:
@@ -163,9 +196,9 @@ def ground():
             continue
         va, vb = grass.v[a], grass.v[b]
         mid = (va + vb) / 2
-        if mid.length > 20 or (vb - va).length < 0.02:
+        if not land.has_lip(mid) or (vb - va).length < 0.02:
             continue
-        count = max(1, round((vb - va).length / 0.10))
+        count = max(1, round((vb - va).length / land.lip_step))
         for k in range(count):
             p = va.lerp(vb, (k + rng.random()) / count)
             e = 0.06
@@ -190,7 +223,11 @@ def ground():
     g.to_object('path', path, m)
     g.to_object('grass_base', grass, m)
     g.to_object('grass_rim', rim, m)
-    g.export(os.path.join(OUT, 'ground.glb'))
+    g.export(os.path.join(OUT, f'{land.name}.glb'))
+
+
+def hill_ground():
+    ground(HillLand)
 
 
 def blade(w, h, lean=0.0):
@@ -811,7 +848,7 @@ def animate(parts):
     clip('walk', 14, walk)
 
 
-BUILDERS = {'ground': ground, 'grass': grass, 'tree': tree, 'bush': bush, 'bush_yellow': bush_yellow, 'dressing': dressing, 'rock': rock,
+BUILDERS = {'ground': ground, 'hill_ground': hill_ground, 'grass': grass, 'tree': tree, 'bush': bush, 'bush_yellow': bush_yellow, 'dressing': dressing, 'rock': rock,
             'cottage': cottage, 'block': block, 'chuck': chuck}
 
 if __name__ == '__main__':

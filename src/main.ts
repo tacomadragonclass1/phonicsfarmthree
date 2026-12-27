@@ -20,8 +20,9 @@ import { PhysicsWorld } from './physics/PhysicsWorld';
 import { Hud, type ElLike } from './ui/Hud';
 import { showFpsCounter } from './ui/FpsCounter';
 import { showPadDebug } from './ui/padDebug';
-import { BLOCK_SIZE, blockColliderCentre, buildTestScene } from './world/buildTestScene';
-import { PLAYER_START, WALK_LIMIT } from './world/testScene';
+import { BLOCK_SIZE, blockColliderCentre, buildScene, groundFromSky } from './world/buildScene';
+import { HILL } from './world/hill';
+import { TEST_SCENE } from './world/testScene';
 import { DebugSource, installDebugHook, letterSeen } from './debug';
 
 const DEG = Math.PI / 180;
@@ -39,7 +40,7 @@ function errorMessage(error: unknown): string {
   return `Something went wrong: ${error instanceof Error ? error.message : String(error)}`;
 }
 
-/** The new-look test scene: walk about, pick up the letter block, hear its sound. */
+/** The new look: walk about, pick up the letter block, hear its sound. */
 async function boot(): Promise<void> {
   const canvas = document.getElementById('game');
   const ui = document.getElementById('ui');
@@ -64,13 +65,16 @@ async function boot(): Promise<void> {
     // `?mute` in the address: a silent game, for testing where sound is unwelcome.
     if (params.has('mute')) audio.silence();
 
+    const plan = params.has('test') ? TEST_SCENE : HILL;
+    const other = plan === HILL ? TEST_SCENE : HILL;
+    const wanted = (Object.keys(MODELS) as ModelId[]).filter((id) => id !== other.ground && id !== other.dressing);
     const [, physics] = await Promise.all([
-      library.load(Object.keys(MODELS) as ModelId[], (done, total) => hud.showLoading(done, total)),
+      library.load(wanted, (done, total) => hud.showLoading(done, total)),
       PhysicsWorld.create(),
       audio.load({ m: SOUNDS.m }, new URL(base, document.baseURI).href),
     ]);
 
-    const world = buildTestScene({ scene, library, physics });
+    const world = buildScene({ plan, scene, library, physics });
     const { player, block } = world;
     const sequencer = new PhonemeSequencer(audio);
     const rules = new CarryRules({ world: physics, blocks: [block.state], pedestals: [] });
@@ -120,11 +124,13 @@ async function boot(): Promise<void> {
 
     const prev: Vec3 = { ...player.body.position };
     const curr: Vec3 = { ...player.body.position };
-    let facingYaw: number = PLAYER_START.yaw * DEG;
+    let facingYaw: number = plan.start.yaw * DEG;
     let yawInput = 0;
     let pitchInput = 0;
     let zoomInput = 0;
     let frames = 0;
+    /** Set from the console to see the place from anywhere. */
+    let lookFrom: { eye: THREE.Vector3; at: THREE.Vector3 } | null = null;
 
     function simulate(dt: number): void {
       const s = input.sample();
@@ -156,9 +162,13 @@ async function boot(): Promise<void> {
       player.view.carryAnchor.getWorldPosition(carriedAt);
       const pose = rig.update(player.view.root.position, player.body.velocity, yawInput, frameDt, pitchInput, zoomInput);
       const eye = pose.position;
-      const under = physics.groundHeight(eye.x, eye.z, 7.9, (id) => id.startsWith('terrain')) ?? 0;
+      const under = groundFromSky(physics, eye.x, eye.z);
       if (eye.y < under + 0.6) eye.y = under + 0.6;
       applyPose(camera, pose);
+      if (lookFrom) {
+        camera.position.copy(lookFrom.eye);
+        camera.lookAt(lookFrom.at);
+      }
       world.daylight.follow(player.view.root.position);
       renderer.render(scene, camera);
       const letter = letterRect();
@@ -191,13 +201,17 @@ async function boot(): Promise<void> {
       hold: (moveX, moveY, cameraYaw, cameraPitch, cameraZoom) => debug.hold(moveX, moveY, cameraYaw, cameraPitch, cameraZoom),
       press: () => debug.press(),
       teleport: (x, z) => {
-        const limit = (v: number): number => Math.max(-WALK_LIMIT, Math.min(WALK_LIMIT, v));
-        const y = (physics.groundHeight(limit(x), limit(z), 6) ?? 0) + 0.1;
-        player.body.teleport({ x: limit(x), y, z: limit(z) });
+        const { west, east, north, south } = plan.bounds;
+        const at = { x: Math.max(west, Math.min(east, x)), z: Math.max(north, Math.min(south, z)) };
+        player.body.teleport({ ...at, y: groundFromSky(physics, at.x, at.z) + 0.1 });
         copyVec(player.body.position, prev);
         copyVec(player.body.position, curr);
       },
       reset: () => rig.resetView(),
+      look: (eye, at) => {
+        lookFrom = { eye: new THREE.Vector3(...eye), at: new THREE.Vector3(...at) };
+        scene.fog = null;
+      },
       letter: () => ({
         rect: letterRect(),
         button: { left: buttonRect.left, top: buttonRect.top, right: buttonRect.right, bottom: buttonRect.bottom },

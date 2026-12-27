@@ -60,6 +60,8 @@ export interface DebugHook {
   hold(moveX: number, moveY: number, cameraYaw?: number, cameraPitch?: number, cameraZoom?: number): void;
   press(): void;
   teleport(x: number, z: number): void;
+  /** View the place from anywhere, without haze: for overview pictures. */
+  look(eye: [number, number, number], at: [number, number, number]): void;
   /** The player's camera reset. */
   reset(): void;
   /** Where the letter is on screen and how much of it Chuck leaves uncovered. */
