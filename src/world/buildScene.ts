@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { BlockState, Vec3 } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import type { AssetLibrary } from '../assets/AssetLibrary';
-import { MODELS } from '../assets/manifest';
+import { BLOCK_MODELS, MODELS } from '../assets/manifest';
 import { CLEAR_MORNING, createDaylight, createHaze, type Daylight } from '../assets/look/Daylight';
 import { applyGouache, type GouacheMaterial } from '../assets/look/GouacheMaterial';
 import { createMistBanks } from '../assets/look/mist';
@@ -17,7 +17,7 @@ import type { DayCycle } from './DayCycle';
 import { GateDoors } from './GateDoors';
 import { createFireflies } from './Fireflies';
 import { buildRug, EVEN_RUG, RUG_RINGS, scatterTufts } from './GrassRug';
-import type { OpenHouse, ScenePlan } from './scenePlan';
+import type { LetterSpot, OpenHouse, ScenePlan } from './scenePlan';
 
 const DEG = Math.PI / 180;
 const BLOCK_HALF = 0.4;
@@ -45,8 +45,8 @@ export interface BuiltScene {
   gate: GateDoors | null;
   /** Takes a found letter out of the world. */
   takeAway(id: string): void;
-  /** Puts every letter back, each at the place given for it. */
-  putBack(places: readonly Vec3[]): void;
+  /** Sets out these letters, each at the place given for it, and puts all others away. */
+  setOut(letters: readonly string[], places: readonly Vec3[]): void;
   tuftCount: number;
   /** Lights the place as the cycle says. */
   setSky(cycle: DayCycle, time: number, chuck: Vec3): void;
@@ -292,7 +292,9 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   const view = new CharacterView({ model: chuck, clips: library.get('chuck').clips, carryOffset: [0, 0.27, 0.50] });
   scene.add(view.root);
 
-  const blocks = plan.letters.map((at) => {
+  const later = [...new Set((plan.rounds ?? []).flatMap((r) => r.letters))].filter((letter) => !plan.letters.some((at) => at.letter === letter))
+    .map((letter) => ({ letter, model: BLOCK_MODELS[letter], x: plan.letters[0].x, z: plan.letters[0].z }));
+  const blocks = [...plan.letters, ...later].map((at: LetterSpot) => {
     const ground = groundY(at.x, at.z);
     if (at.raised) {
       const stone = library.instantiate('plinth');
@@ -354,7 +356,12 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     block.view.root.visible = false;
     physics.setEnabled(id, false);
   };
-  const putBack = (places: readonly Vec3[]): void => blocks.forEach(({ state, view: blockView }, i) => {
+  const setOut = (letters: readonly string[], places: readonly Vec3[]): void => blocks.forEach(({ state, view: blockView }) => {
+    const i = letters.indexOf(state.letter);
+    if (i < 0) {
+      takeAway(state.id);
+      return;
+    }
     state.position = { ...places[i] };
     state.carried = false;
     blockView.attachTo(null);
@@ -363,13 +370,15 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     physics.setEnabled(state.id, true);
   });
 
+  for (const { letter } of later) takeAway(`block-${letter}`);
+
   // Only things that stay put: a lamp's place is worked out once.
   const lamps = findLamps(scene.children.filter((node) => node !== view.root && !node.name.startsWith('mist')));
   const flies = plan.fireflies ? createFireflies(plan.fireflies.map(([x, z]) => ({ x, y: groundY(x, z) + 1, z }))) : null;
   if (flies) scene.add(flies.points);
 
   return {
-    annette, gate, takeAway, putBack,
+    annette, gate, takeAway, setOut,
     setSky: (cycle, time, chuckAt) => {
       const { look } = cycle;
       NIGHT.uNight.value = look.night;

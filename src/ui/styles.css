@@ -266,3 +266,239 @@ canvas {
   white-space: pre;
   pointer-events: none;
 }
+
+/* Annette's word book: found words on the page above, boxes and letters on the desk below. */
+.word-book {
+  --tile: min(12.5vh, 7.6vw);
+  position: fixed;
+  top: 3vh;
+  bottom: 3vh;
+  right: 2vw;
+  width: min(47vw, 88vh);
+  box-sizing: border-box;
+  padding: 2.2vh;
+  display: flex;
+  flex-direction: column;
+  gap: 2vh;
+  border-radius: 3.6vh;
+  background: #a9472f;
+  box-shadow: inset 0 0 0 0.7vh #c85a3a, inset 0 0 0 1vh #ffd052, 0 2vh 5vh rgba(60, 25, 15, 0.45);
+  font-family: 'Fredoka', ui-rounded, 'Nunito', system-ui, sans-serif;
+  font-weight: 600;
+  color: #2a211c;
+  pointer-events: auto;
+  touch-action: none;
+  transform: translateX(115%) rotate(3deg);
+  transition: transform 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+.word-book.is-open {
+  transform: none;
+}
+
+/* The star, the medals and the book would fight for the same corner. */
+#ui.has-book .action-button,
+#ui.has-book .medal-tray {
+  display: none;
+}
+
+.book-page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 1.6vh 3vh 2vh;
+  border-radius: 2vh;
+  background: linear-gradient(#fffaf0, #fff3dc);
+  box-shadow: 0 0.6vh 0 #e3cfa8, 0 1.1vh 0 #fff3dc, 0 1.6vh 0 #d8c094;
+}
+
+.book-ribbon {
+  position: absolute;
+  top: -1vh;
+  right: 4vh;
+  width: 3.6vh;
+  height: 9vh;
+  background: #3f9a78;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+}
+
+.book-title {
+  margin: 0 0 1vh;
+  font-size: 4.4vh;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #8b3a2a;
+}
+
+.book-lines {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 1fr;
+  gap: 1vh 4vh;
+}
+
+.book-line {
+  padding: 0;
+  border: 0;
+  border-bottom: 0.5vh dashed #d9c49a;
+  background: none;
+  font: inherit;
+  font-size: min(8.6vh, 6vw);
+  line-height: 1;
+  color: inherit;
+  text-align: center;
+}
+
+.book-line.is-made {
+  border-bottom: 0.5vh solid #3f9a78;
+  cursor: pointer;
+  animation: word-written 0.6s ease-out;
+}
+
+@keyframes word-written {
+  0% { transform: scale(0.3); opacity: 0; }
+  60% { transform: scale(1.25); opacity: 1; color: #3f9a78; }
+  100% { transform: scale(1); }
+}
+
+.book-desk {
+  padding: 2.4vh 1vh 2vh;
+  border-radius: 2vh;
+  background: #3f8f8c;
+  box-shadow: inset 0 0 0 0.5vh rgba(255, 255, 255, 0.18);
+}
+
+.book-boxes,
+.book-tray {
+  display: flex;
+  justify-content: center;
+  gap: 1.8vh;
+}
+
+.book-tray {
+  margin-top: 2.6vh;
+}
+
+.book-box,
+.book-slot {
+  position: relative;
+  width: var(--tile);
+  height: var(--tile);
+  display: grid;
+  place-items: center;
+}
+
+.book-box {
+  width: calc(var(--tile) * 1.14);
+  height: calc(var(--tile) * 1.14);
+  box-sizing: border-box;
+  border: 0.6vh dashed #fff3dc;
+  border-radius: 2.2vh;
+  background: rgba(20, 60, 62, 0.45);
+}
+
+/* The vowel's own box, red like the vowel. */
+.book-box.is-vowel {
+  border-color: #ffb0a0;
+  background: rgba(200, 52, 44, 0.42);
+}
+
+.book-box.is-over {
+  border-style: solid;
+  border-color: #ffd052;
+}
+
+.book-slot {
+  border-radius: 2vh;
+  background: rgba(20, 60, 62, 0.22);
+}
+
+.book-ghost {
+  position: absolute;
+  font-size: calc(var(--tile) * 0.72);
+  line-height: 1;
+  color: rgba(255, 243, 220, 0.6);
+}
+
+.book-tile {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: var(--tile);
+  height: var(--tile);
+  display: grid;
+  place-items: center;
+  padding-bottom: 0.8vh;
+  border: 0.9vh solid #ff8a2b;
+  border-radius: 2vh;
+  background: #fff8e6;
+  box-shadow: 0 0.7vh 0 #c4561f, 0 1.2vh 1.6vh rgba(20, 40, 40, 0.35);
+  font-size: calc(var(--tile) * 0.72);
+  line-height: 1;
+  color: #27221f;
+  cursor: grab;
+  touch-action: none;
+  transition: transform 0.12s;
+}
+
+.book-tile.is-vowel {
+  color: #c8342c;
+}
+
+.book-tile.is-chosen {
+  outline: 0.5vh solid #ffd052;
+  outline-offset: 0.3vh;
+}
+
+.book-tile.is-dragged {
+  z-index: 5;
+  cursor: grabbing;
+  transition: none;
+}
+
+.book-tile.is-sounding {
+  transform: translateY(-1.4vh) scale(1.1);
+  background: #ffe9a0;
+}
+
+/* Enough words made: he may go on, or stay for the rest. */
+.book-onward {
+  position: absolute;
+  left: -5.5vh;
+  bottom: 4vh;
+  width: 11vh;
+  height: 11vh;
+  padding: 0;
+  border: 0.7vh solid #fff3dc;
+  border-radius: 50%;
+  background: #4caf50;
+  box-shadow: 0 1vh 2.4vh rgba(42, 33, 28, 0.35);
+  display: none;
+  place-items: center;
+  cursor: pointer;
+}
+
+.book-onward.is-shown {
+  display: grid;
+}
+
+.book-onward::before {
+  content: '';
+  width: 48%;
+  height: 48%;
+  margin-left: 8%;
+  background: #fff6e0;
+  clip-path: polygon(0% 0%, 100% 50%, 0% 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word-book,
+  .book-line.is-made {
+    transition: none;
+    animation: none;
+  }
+}

@@ -1,3 +1,4 @@
+import { roundWords, wordKey } from '../game/letterRounds';
 /**
  * The single typed list of what the game loads. Pure data with no imports so
  * the loader, the tests and the build can all read it without pulling in three.
@@ -97,6 +98,69 @@ export const MODELS = {
   },
   blockS: {
     url: 'assets/models/block_s.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [0.4, 0.4, 0.4], offset: [0, 0.4, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  blockP: {
+    url: 'assets/models/block_p.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [0.4, 0.4, 0.4], offset: [0, 0.4, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  blockN: {
+    url: 'assets/models/block_n.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [0.4, 0.4, 0.4], offset: [0, 0.4, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  blockH: {
+    url: 'assets/models/block_h.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [0.4, 0.4, 0.4], offset: [0, 0.4, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  blockI: {
+    url: 'assets/models/block_i.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [0.4, 0.4, 0.4], offset: [0, 0.4, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  blockO: {
+    url: 'assets/models/block_o.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [0.4, 0.4, 0.4], offset: [0, 0.4, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  blockU: {
+    url: 'assets/models/block_u.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [0.4, 0.4, 0.4], offset: [0, 0.4, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  blockB: {
+    url: 'assets/models/block_b.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [0.4, 0.4, 0.4], offset: [0, 0.4, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  blockC: {
+    url: 'assets/models/block_c.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [0.4, 0.4, 0.4], offset: [0, 0.4, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  blockE: {
+    url: 'assets/models/block_e.glb',
     clips: [],
     collider: { kind: 'box', halfExtents: [0.4, 0.4, 0.4], offset: [0, 0.4, 0] },
     blocksCamera: false,
@@ -285,16 +349,33 @@ export interface AudioEntry {
   url: string;
 }
 
+/** Which model shows a letter. */
+export const BLOCK_MODELS: Readonly<Record<string, ModelId>> = {
+  m: 'block', s: 'blockS', t: 'blockT', a: 'blockA', p: 'blockP', n: 'blockN', h: 'blockH',
+  i: 'blockI', o: 'blockO', u: 'blockU', b: 'blockB', c: 'blockC', e: 'blockE',
+};
+
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 /** Annette has three takes of each line; the game picks between them. */
 export const ANNETTE_ASK = ['annette_find1', 'annette_find2', 'annette_find3'] as const;
 export const ANNETTE_PRAISE = ['annette_good1', 'annette_good2', 'annette_good3'] as const;
-const VOICE = [...ANNETTE_ASK, ...ANNETTE_PRAISE, 'wrong_chime'];
+/** What she says over the word book. */
+export const BOOK_LINES = {
+  intro: 'annette_book_intro',
+  yes: ['annette_book_yes1', 'annette_book_yes2', 'annette_book_yes3'],
+  no: ['annette_book_no1', 'annette_book_no2'],
+  again: 'annette_book_again',
+  hint: 'annette_book_hint',
+  done: 'annette_book_done',
+} as const;
+export const BOOK_VOICE: readonly string[] = Object.values(BOOK_LINES).flat();
+const VOICE = [...ANNETTE_ASK, ...ANNETTE_PRAISE, ...BOOK_VOICE, 'wrong_chime'];
 
 function buildSounds(): Record<string, AudioEntry> {
   const sounds: Record<string, AudioEntry> = {};
   for (const letter of LETTERS) sounds[letter] = { url: `assets/audio/phonemes/${letter}.wav` };
   for (const name of VOICE) sounds[name] = { url: `assets/audio/voice/${name}.wav` };
+  for (const word of roundWords) sounds[wordKey(word)] = { url: `assets/audio/words/${word}.mp3` };
   return sounds;
 }
 

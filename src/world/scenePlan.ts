@@ -1,4 +1,5 @@
-import type { ModelId } from '../assets/manifest';
+import { BLOCK_MODELS, type ModelId } from '../assets/manifest';
+import type { LetterRound } from '../game/letterRounds';
 import type { Atmosphere } from '../assets/look/Daylight';
 import type { MistBank } from '../assets/look/mist';
 import type { CutawayShot } from '../camera/Cutaway';
@@ -58,7 +59,10 @@ export interface ScenePlan {
   /** Pines far off in the haze. Nobody can walk to these, so they have no colliders. */
   distantTrees: readonly { x: number; z: number; yaw: number; scale: number }[];
   start: { x: number; z: number; yaw: number };
+  /** Where letters stand, with the first hunt's letters on them. */
   letters: readonly LetterSpot[];
+  /** The letters and words of each hunt in turn; the first must match `letters`. */
+  rounds?: readonly LetterRound[];
   /** Chuck is kept inside this. */
   bounds: { west: number; east: number; north: number; south: number };
   /** Grass rings are measured from the origin unless the plan covers a wide area evenly. */
@@ -90,6 +94,7 @@ export function modelsOf(plan: ScenePlan): ModelId[] {
   for (const p of [...plan.placements, ...plan.letters]) ids.add(p.model);
   for (const id of plan.scenery ?? []) ids.add(id);
   if (plan.scenery?.length) ids.add('shrub');
+  for (const round of plan.rounds ?? []) for (const letter of round.letters) ids.add(BLOCK_MODELS[letter]);
   if (plan.letters.some((at) => at.raised)) ids.add('plinth');
   if (plan.annette) ids.add('annette').add('bubble');
   if (plan.gate) ids.add('gateDoors');

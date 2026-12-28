@@ -57,7 +57,7 @@ describe('the gorge plan', () => {
 
   it('loads what it uses and nothing from the test scene', () => {
     const ids = modelsOf(GORGE);
-    expect(ids).toEqual(expect.arrayContaining(['chuck', 'gorgeLand', 'gorgeRocks', 'gorgeWater', 'hut', 'windmill', 'shrub', 'blockS']));
+    expect(ids).toEqual(expect.arrayContaining(['chuck', 'gorgeLand', 'gorgeRocks', 'gorgeWater', 'hut', 'windmill', 'shrub', 'blockP', 'blockE']));
     expect(ids).not.toContain('ground');
     expect(ids).not.toContain('dressing');
   });

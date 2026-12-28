@@ -26,6 +26,9 @@ export const CLOSE_UP: CloseUpShot = { distance: 3.9, pitch: 24 * DEG, lookHeigh
 /** Annette and Chuck, both in the picture, while she speaks. */
 export const TALK: CloseUpShot = { distance: 5.4, pitch: 13 * DEG, lookHeight: 0.95 };
 
+/** The two of them beside the open book. */
+export const BOOK_VIEW: CloseUpShot = { distance: 5.8, pitch: 12 * DEG, lookHeight: 1.0 };
+
 /** Low in front of the slide, so he comes rushing down at the child. */
 export const SLIDE_VIEW: CloseUpShot = { distance: 7, pitch: 7 * DEG, lookHeight: 1.3 };
 

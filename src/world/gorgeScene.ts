@@ -1,3 +1,4 @@
+import { LETTER_ROUNDS } from '../game/letterRounds';
 import gorge from './gorge.json';
 import type { Placement, ScenePlan } from './scenePlan';
 
@@ -69,11 +70,12 @@ export const GORGE: ScenePlan = {
   distantTrees: [],
   start: { x: -8, z: 18, yaw: 160 },
   letters: [
-    { letter: 's', model: 'blockS', x: gorge.hut.x + 0.4, z: gorge.hut.z - 0.1 },
+    { letter: 'p', model: 'blockP', x: gorge.hut.x + 0.4, z: gorge.hut.z - 0.1 },
     { letter: 'm', model: 'block', x: 19.2, z: 13, raised: true },
     { letter: 't', model: 'blockT', x: 24.4, z: -0.9, raised: true },
     { letter: 'a', model: 'blockA', x: 5.9, z: 20.0, raised: true },
   ],
+  rounds: LETTER_ROUNDS,
   // Beside the path and clear of it: Chuck starts next to her.
   annette: [[-9.4, 16.4], [-7.8, 15.4], [-7.2, 12.5], [-4.2, 8.6], [0.6, 6.2], [4.6, 6.1], [8.6, 6.0], [13, 7.4], [18.4, 4.2], [21.6, -0.7]].map(([x, z]) => ({ x, z })),
   gate: { x: gorge.gate.x, z: gorge.gate.z, shot: { eye: [gorge.gate.x, 3.0, 6.2], at: [gorge.gate.x, 1.7, gorge.gate.z] } },

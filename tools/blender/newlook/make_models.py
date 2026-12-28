@@ -855,7 +855,7 @@ def animate(parts, stride=1.0):
     clip('walk', 14, walk)
 
 
-BUILDERS = {'block_s': lambda: block('s'), 'block_t': lambda: block('t'), 'block_a': lambda: block('a', c.VOWEL),
+BUILDERS = {**{f'block_{x}': lambda x=x: block(x, c.VOWEL if x in 'aeiou' else c.INK) for x in 'staiouepnhbc'},
             'ground': ground, 'grass': grass, 'tree': tree, 'bush': bush, 'bush_yellow': bush_yellow, 'dressing': dressing, 'rock': rock,
             'cottage': cottage, 'block': block, 'chuck': chuck}
 
