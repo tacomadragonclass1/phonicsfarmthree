@@ -52,6 +52,13 @@ export const MODELS = {
     blocksCamera: false,
     castsShadow: true,
   },
+  turntable: {
+    url: 'assets/models/turntable.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
   block: {
     url: 'assets/models/block.glb',
     clips: [],

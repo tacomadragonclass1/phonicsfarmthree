@@ -325,3 +325,27 @@ def champ():
 
 
 BUILDERS = {'chuck': chuck, 'pony': pony, 'specs': specs, 'champ': champ}
+
+
+def turntable():
+    """The round stage the children stand on while one is chosen. It turns about its middle."""
+    m = g.reset()
+    n, r = 16, 2.12
+    deck = Part()
+    for i in range(n):
+        a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        paint = c.CREAM if i % 2 else CORAL
+        ring = [(0, 0, 0)] + [(r * math.cos(a + (b - a) * k / 3), r * math.sin(a + (b - a) * k / 3), 0) for k in range(4)]
+        deck.add([Vector(q) for q in ring], [Vector((0, 0, 1))] * 5, [paint] * 5, [(0, 1, 2, 3, 4)])
+    # A gold lip, a red side with studs, and a skirt deep enough to meet uneven ground.
+    deck.join(g.lathe([(r + 0.07, -0.60), (r + 0.07, -0.05), (r + 0.10, -0.03), (r + 0.10, 0.03), (r - 0.02, 0.03), (r - 0.02, -0.01)], 48,
+                      [c.RED, MUSTARD, MUSTARD, MUSTARD, MUSTARD], smooth=False))
+    for i in range(n):
+        a = 2 * math.pi * (i + 0.5) / n
+        deck.join(g.ball(0.045, MUSTARD, 8, 6), T(((r + 0.08) * math.cos(a), (r + 0.08) * math.sin(a), -0.115)))
+    deck.join(g.lathe([(0.0, 0.012), (0.34, 0.012), (0.36, 0.0)], 24, [MUSTARD, MUSTARD]))
+    g.to_object('turntable', deck, m)
+    g.export(os.path.join(OUT, 'turntable.glb'))
+
+
+BUILDERS['turntable'] = turntable

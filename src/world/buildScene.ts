@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { DRAW, drawAt } from '../assets/look/drawOrder';
 import type { BlockState, Vec3 } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import type { AssetLibrary } from '../assets/AssetLibrary';
 import { BLOCK_MODELS, KIDS, MODELS } from '../assets/manifest';
 import { CLEAR_MORNING, createDaylight, createHaze, type Daylight } from '../assets/look/Daylight';
-import { applyGouache, type GouacheMaterial } from '../assets/look/GouacheMaterial';
+import { applyGouache, GouacheMaterial } from '../assets/look/GouacheMaterial';
 import { createMistBanks } from '../assets/look/mist';
 import { findLamps, lightNearest, NIGHT } from '../assets/look/night';
 import { WaterMaterial } from '../assets/look/WaterMaterial';
@@ -42,6 +43,8 @@ export interface BuiltScene {
   /** `view` is whichever of the `kids` the player has chosen. */
   player: { body: CharacterBody; view: CharacterView };
   kids: readonly CharacterView[];
+  /** What the children stand on while one is chosen; hidden after. */
+  turntable: THREE.Object3D | null;
   blocks: { state: BlockState; view: BlockView }[];
   annette: { view: CharacterView; bubble: THREE.Object3D } | null;
   gate: GateDoors | null;
@@ -155,6 +158,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
 
   const ground = library.instantiate(plan.ground);
   applyGouache(ground, { brush: 0.05 });
+  drawAt(ground, DRAW.land);
   scene.add(ground);
   const path = meshNamed(ground, 'path');
   const grass = meshNamed(ground, 'grass_base');
@@ -183,6 +187,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     || (house !== undefined && Math.abs(x - house.x) < house.halfWidth + 0.35 && Math.abs(z - house.z) < house.halfDepth + 0.35);
   const tufts = scatterTufts(grass.geometry, covered, plan.evenGrass ? EVEN_RUG : RUG_RINGS);
   const rug = buildRug(meshNamed(tuftModel, 'grass').geometry, meshNamed(tuftModel, 'grass_far').geometry, tuftMaterial, tufts);
+  drawAt(rug, DRAW.grass);
   scene.add(rug);
   if (plan.mist) {
     // Tufts the mist has already swallowed need no drawing.
@@ -197,11 +202,14 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
 
   const groundY = (x: number, z: number): number => groundFromSky(physics, x, z);
 
+  // One paint for all of a kind: the graphics chip is not told the same settings for every house.
+  const leafPaint = new GouacheMaterial({ ramp: [-0.25, 0.6] });
+  const plainPaint = new GouacheMaterial();
   for (const place of plan.placements) {
     const model = library.instantiate(place.model);
     // Leaves turn slowly from light to dark so a clump reads as one soft ball; built things turn quickly.
     const leafy = ['tree', 'bush', 'bushYellow', 'lightBush', 'lightGold', 'roundTree', 'blossomTree', 'bamboo'].includes(place.model);
-    applyGouache(model, leafy ? { ramp: [-0.25, 0.6] } : {});
+    applyGouache(model, {}, leafy ? leafPaint : plainPaint);
     model.position.set(place.x, place.y ?? groundY(place.x, place.z), place.z);
     model.rotation.y = place.yaw * DEG;
     model.scale.setScalar(place.scale ?? 1);
@@ -228,6 +236,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
       physics.addStatic({ id, shape: { kind: 'trimesh', ...worldTriangles(library.get(id).scene) }, position: { x: 0, y: 0, z: 0 }, layer: Layer.World, blocksCamera: true });
     }
     material.name = id;
+    if (id !== 'gorgeWood') drawAt(model, id === 'gorgeFar' ? DRAW.far : DRAW.rocks);
     scene.add(model);
   }
 
@@ -235,6 +244,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     const water = library.instantiate(plan.water);
     const material = new WaterMaterial();
     water.traverse((node) => { if (node instanceof THREE.Mesh) node.material = material; });
+    drawAt(water, DRAW.water);
     scene.add(water);
     moving.push((time) => { material.time = time; });
   }
@@ -326,7 +336,12 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   });
 
   let annette: BuiltScene['annette'] = null;
+  let turntable: THREE.Object3D | null = null;
   if (plan.annette) {
+    turntable = library.instantiate('turntable');
+    applyGouache(turntable, { keep: 0.4 });
+    turntable.visible = false;
+    scene.add(turntable);
     const [home] = plan.annette;
     const model = library.instantiate('annette');
     applyGouache(model, { ramp: [-0.25, 0.3], rim: 0.75, keep: 0.55 });
@@ -396,7 +411,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
       if (look.lamps > 0) lightNearest(lamps, chuckAt);
       flies?.update(time, look.night);
     },
-    daylight, player: { body: physics.createCharacter(start), view: kids[0] }, kids, blocks, tuftCount: tufts.length,
+    daylight, player: { body: physics.createCharacter(start), view: kids[0] }, kids, turntable, blocks, tuftCount: tufts.length,
     update: (time, chuckAt, seen) => { for (const move of moving) move(time, chuckAt, seen); },
   };
 }

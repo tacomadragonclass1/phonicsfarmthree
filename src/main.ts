@@ -4,6 +4,7 @@ import { FixedStepLoop } from './core/FixedStepLoop';
 import { clamp, damp } from './core/math';
 import { RETRY_WAITS, retrying } from './core/retrying';
 import { AssetLibrary, AssetLoadError } from './assets/AssetLibrary';
+import { packedModelLoader } from './assets/packedModels';
 import { ANNETTE_ASK, ANNETTE_PRAISE, BOOK_LINES, BOOK_VOICE, FONT, SOUNDS } from './assets/manifest';
 import { CLEAR_MORNING, configureRenderer } from './assets/look/Daylight';
 import { AudioEngine } from './audio/AudioEngine';
@@ -34,6 +35,7 @@ import { GORGE } from './world/gorgeScene';
 import { modelsOf, type Lookout } from './world/scenePlan';
 import { DayCycle, TIMES } from './world/DayCycle';
 import { KidCarousel } from './world/KidCarousel';
+import { warmUp } from './world/warmUp';
 import { SlideRide } from './world/SlideRide';
 import { TEST_SCENE } from './world/testScene';
 import { DebugSource, installDebugHook, letterSeen } from './debug';
@@ -92,7 +94,7 @@ async function boot(): Promise<void> {
 
     const scene = new THREE.Scene();
     const base = import.meta.env.BASE_URL;
-    const library = new AssetLibrary({ baseUrl: base, retryWaits: RETRY_WAITS });
+    const library = new AssetLibrary({ baseUrl: base, retryWaits: RETRY_WAITS, ...(import.meta.env.PROD ? { loader: packedModelLoader() } : {}) });
     const audio = new AudioEngine();
     // `?mute` in the address: a silent game, for testing where sound is unwelcome.
     if (params.has('mute')) audio.silence();
@@ -317,10 +319,10 @@ async function boot(): Promise<void> {
       chapter = 'waiting';
       annetteSize = 0;
       hud.setActionVisible(false);
-      carousel = new KidCarousel(kids, (x, z) => groundFromSky(physics, x, z), front);
+      carousel = new KidCarousel(kids, world.turntable, front);
       choice = new ChooseView({ ui: ui as HTMLElement, count: kids.length, onTurn: turnChoice, onChoose: choose });
       choice.show(front);
-      rig.startCloseUp(CHOOSE_VIEW);
+      rig.startCloseUp(CHOOSE_VIEW, { subject: carousel.middle(player.body.position) });
     }
 
     function turnChoice(by: number): void {
@@ -388,6 +390,7 @@ async function boot(): Promise<void> {
     const prev: Vec3 = { ...player.body.position };
     const curr: Vec3 = { ...player.body.position };
     let facingYaw: number = plan.start.yaw * DEG;
+    let slideSlope = 0;
     let yawInput = 0;
     let pitchInput = 0;
     let zoomInput = 0;
@@ -406,6 +409,7 @@ async function boot(): Promise<void> {
         const ride = slide.step(dt);
         player.body.teleport(ride.position);
         facingYaw = ride.yaw;
+        slideSlope = ride.pitch;
         copyVec(player.body.position, curr);
       } else {
         if (s.jump && free) player.body.jump();
@@ -480,7 +484,8 @@ async function boot(): Promise<void> {
       if (carousel && !carousel.update(frameDt, standing)) carousel = null;
       if (!choice) {
         player.view.root.visible = true;
-        player.view.setPose(prev, curr, alpha);
+        const lift = carousel?.lift ?? 0;
+        player.view.setPose({ ...prev, y: prev.y + lift }, { ...curr, y: curr.y + lift }, alpha);
         player.view.setFacing(facingYaw);
       }
       const walking = Math.hypot(player.body.velocity.x, player.body.velocity.z) > 0.3;
@@ -502,6 +507,7 @@ async function boot(): Promise<void> {
         rig.endCloseUp();
       }
       if (!choice) visitLookouts(frameDt);
+      player.view.setSitting(slide?.riding ?? false, slideSlope);
       player.view.setCarrying(rules.carried !== null);
       if (!choice) player.view.update(frameDt);
       for (const b of blocks) b.view.update(frameDt);
@@ -609,6 +615,7 @@ async function boot(): Promise<void> {
     });
 
     resize();
+    warmUp(renderer, scene, camera);
     // Browsers only allow sound after a press; the first one of any kind unlocks it.
     const unlock = (): void => void audio.unlock().catch(() => undefined);
     window.addEventListener('pointerdown', unlock);

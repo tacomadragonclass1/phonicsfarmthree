@@ -32,14 +32,14 @@ export class SlideRide {
     return true;
   }
 
-  /** Where he is after `dt` more seconds, and which way he faces. */
-  step(dt: number): { position: THREE.Vector3; yaw: number } {
+  /** Where he is after `dt` more seconds, which way he faces, and how steeply he tips forward. */
+  step(dt: number): { position: THREE.Vector3; yaw: number; pitch: number } {
     this.speed = Math.min(SPEED, this.speed + PICK_UP * dt);
     this.travelled = Math.min(this.length, this.travelled + this.speed * dt);
     const u = this.travelled / this.length;
     this.curve.getPointAt(u, this.spot);
     this.curve.getTangentAt(u, this.heading);
     if (u >= 1) this.riding = false;
-    return { position: this.spot, yaw: Math.atan2(this.heading.x, this.heading.z) };
+    return { position: this.spot, yaw: Math.atan2(this.heading.x, this.heading.z), pitch: -Math.asin(this.heading.y) };
   }
 }

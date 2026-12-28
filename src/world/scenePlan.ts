@@ -96,7 +96,7 @@ export function modelsOf(plan: ScenePlan): ModelId[] {
   if (plan.scenery?.length) ids.add('shrub');
   for (const round of plan.rounds ?? []) for (const letter of round.letters) ids.add(BLOCK_MODELS[letter]);
   if (plan.letters.some((at) => at.raised)) ids.add('plinth');
-  if (plan.annette) ids.add('annette').add('bubble');
+  if (plan.annette) ids.add('annette').add('bubble').add('turntable');
   if (plan.gate) ids.add('gateDoors');
   if (plan.distantTrees.length) ids.add('tree');
   for (const id of [plan.dressing, plan.water, plan.house?.model]) if (id) ids.add(id);

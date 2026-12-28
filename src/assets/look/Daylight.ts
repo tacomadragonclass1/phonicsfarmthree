@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DRAW, nearestFirst } from './drawOrder';
 import { LOW_MIST } from './mist';
 
 
@@ -72,7 +73,8 @@ function createSky(air: Atmosphere): THREE.Mesh {
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(190, 24, 16), material);
   sky.name = 'sky';
-  sky.renderOrder = -1;
+  // Last, so that only the pixels nothing else covers are painted.
+  sky.renderOrder = DRAW.sky;
   sky.frustumCulled = false;
   return sky;
 }
@@ -125,6 +127,7 @@ export function createDaylight(air: Atmosphere = CLEAR_MORNING): Daylight {
 export function configureRenderer(renderer: THREE.WebGLRenderer): void {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
+  renderer.setOpaqueSort(nearestFirst);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 }

@@ -16,6 +16,14 @@ const GLANCE_SECONDS = 0.6;
 const CHEER_POSE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-2.7, 0, 0));
 const CHEER_SECONDS = 1.3;
 const CHEER_HOP = 0.16;
+/** Sitting: legs out in front, arms flung wide, and how fast he gets down and up again. */
+const SIT_LEGS = -1.5;
+const SIT_ARMS = [2.1, -2.1].map((out) => new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0, out)));
+/** On a slope he leans back: his body tips by this share of it, and his legs make up the rest. */
+const LEAN = 0.3;
+const SIT_RATE = 12;
+/** Half a thigh: how high the hips are when he sits on the ground. */
+const SEAT = 0.1;
 /** Small nods while speaking, radians. */
 const NOD = 0.07;
 const STRAIGHT = new THREE.Quaternion();
@@ -41,12 +49,19 @@ export class CharacterView implements Updatable, Disposable {
   private readonly arms: THREE.Object3D[];
   /** Each arm as the clip left it, before the carrying pose was laid over it. */
   private readonly clipPose: THREE.Quaternion[];
+  private readonly legs: THREE.Object3D[];
+  private readonly legPose: THREE.Quaternion[];
+  private readonly hip: number;
   private readonly head: THREE.Object3D | null;
   private readonly headPose = new THREE.Quaternion();
   private readonly tilt = new THREE.Quaternion();
   private readonly nod = new THREE.Quaternion();
   private readonly model: THREE.Object3D;
   private glanceLeft = 0;
+  private sitting = false;
+  private seated = 0;
+  private readonly sitLegs = new THREE.Quaternion();
+  private slope = 0;
   private talking = false;
   private talkTime = 0;
   private cheerLeft = 0;
@@ -66,6 +81,8 @@ export class CharacterView implements Updatable, Disposable {
     if (!walkClip) throw new Error('CharacterView is missing clip "walk"');
 
     this.root.name = 'CharacterView';
+    // Turned first and tipped after, so a slope tips him the way he faces.
+    this.root.rotation.order = 'YXZ';
     this.carryAnchor.name = 'CarryAnchor';
     const offset = options.carryOffset ?? DEFAULT_CARRY_OFFSET;
     this.carryAnchor.position.set(offset[0], offset[1], offset[2]);
@@ -78,6 +95,9 @@ export class CharacterView implements Updatable, Disposable {
     this.head = options.model.getObjectByName('head') ?? null;
     if (this.head) this.headPose.copy(this.head.quaternion);
     this.clipPose = this.arms.map((arm) => arm.quaternion.clone());
+    this.legs = ['legL', 'legR'].flatMap((name) => options.model.getObjectByName(name) ?? []);
+    this.legPose = this.legs.map((leg) => leg.quaternion.clone());
+    this.hip = this.legs[0]?.position.y ?? SEAT;
     this.idle = this.mixer.clipAction(idleClip);
     this.walk = this.mixer.clipAction(walkClip);
     this.idle.play();
@@ -122,6 +142,12 @@ export class CharacterView implements Updatable, Disposable {
     this.glanceLeft = GLANCE_SECONDS;
   }
 
+  /** Down on his bottom, tipped forward by `slope` radians with whatever he sits on. */
+  setSitting(sitting: boolean, slope = 0): void {
+    this.sitting = sitting;
+    this.slope = slope;
+  }
+
   setTalking(talking: boolean): void {
     this.talking = talking;
   }
@@ -134,10 +160,19 @@ export class CharacterView implements Updatable, Disposable {
   update(frameDt: number): void {
     // The mixer does not rewrite a value it thinks is unchanged, so it must find its own pose here, not ours.
     this.arms.forEach((arm, i) => arm.quaternion.copy(this.clipPose[i]));
+    this.legs.forEach((leg, i) => leg.quaternion.copy(this.legPose[i]));
     this.head?.quaternion.copy(this.headPose);
     this.mixer.update(frameDt);
     if (this.head) this.headPose.copy(this.head.quaternion);
     this.arms.forEach((arm, i) => this.clipPose[i].copy(arm.quaternion));
+    this.legs.forEach((leg, i) => this.legPose[i].copy(leg.quaternion));
+    this.seated = damp(this.seated, this.sitting ? 1 : 0, SIT_RATE, frameDt);
+    this.root.rotation.x = damp(this.root.rotation.x, this.sitting ? this.slope * LEAN : 0, SIT_RATE, frameDt);
+    if (this.seated > 0.001) {
+      this.sitLegs.setFromAxisAngle(ACROSS, SIT_LEGS + this.slope * (1 - LEAN));
+      for (const leg of this.legs) leg.quaternion.slerp(this.sitLegs, this.seated);
+      this.arms.forEach((arm, i) => arm.quaternion.slerp(SIT_ARMS[i], this.seated));
+    }
     // Laid over whatever the clip just posed, so walking and holding need no third clip.
     this.reach = damp(this.reach, this.carrying ? 1 : 0, CARRY_RATE, frameDt);
     if (this.reach > 0.001) {
@@ -146,6 +181,7 @@ export class CharacterView implements Updatable, Disposable {
     this.cheerLeft = Math.max(0, this.cheerLeft - frameDt);
     const cheer = 1 - this.cheerLeft / CHEER_SECONDS;
     this.model.position.y = this.cheerLeft > 0 ? CHEER_HOP * Math.abs(Math.sin(2 * Math.PI * cheer)) : 0;
+    this.model.position.y -= this.seated * (this.hip - SEAT);
     if (this.cheerLeft > 0) {
       const raise = Math.min(1, 6 * cheer, 6 * (1 - cheer));
       for (const arm of this.arms) arm.quaternion.slerp(CHEER_POSE, raise);

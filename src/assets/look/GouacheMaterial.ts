@@ -124,7 +124,9 @@ void main() {
   #if NUM_DIR_LIGHTS > 0
     facing = dot(n, directionalLights[0].direction);
   #endif
-  float lit = smoothstep(uRamp.x, uRamp.y, facing) * sunVisible();
+  // Paint turned from the sun is in shade already: no need to ask nine times whether anything blocks it.
+  float lit = smoothstep(uRamp.x, uRamp.y, facing);
+  if (lit > 0.0) lit *= sunVisible();
   vec3 colour = mix(vShade, vColor.rgb, lit);
   // Dark paint (letters, hair, pupils) stays dark under glow and rim light, or it reads as grey.
   float pale = smoothstep(0.03, 0.22, max(vColor.r, max(vColor.g, vColor.b)));
@@ -198,8 +200,7 @@ export class GouacheMaterial extends THREE.ShaderMaterial {
 }
 
 /** Swap every mesh under `root` onto one gouache material and return it. */
-export function applyGouache(root: THREE.Object3D, options: GouacheOptions = {}): GouacheMaterial {
-  const material = new GouacheMaterial(options);
+export function applyGouache(root: THREE.Object3D, options: GouacheOptions = {}, material = new GouacheMaterial(options)): GouacheMaterial {
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
     if (!node.geometry.getAttribute(SHADE_ATTRIBUTE)) {
