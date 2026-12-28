@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HAZE_FRAGMENT, HAZE_PARS, LOW_MIST } from './mist';
 
 /** The GLB attribute holding each vertex's colour out of the sun. COLOR_0 is its colour in the sun. */
 export const SHADE_ATTRIBUTE = '_shade';
@@ -65,6 +66,7 @@ varying vec3 vWorld;
 #include <packing>
 #include <color_pars_fragment>
 #include <fog_pars_fragment>
+${HAZE_PARS}
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 // three's own soft shadow turns its samples by per-pixel noise, which shows as dots
@@ -90,7 +92,9 @@ float sunVisible() {
         sum += wx[i] * wy[j] * texture(directionalShadowMap[0], vec3((base + vec2(ox[i], oy[j])) / s.shadowMapSize, c.z));
       }
     }
-    return sum / 144.0;
+    // The shadowed square ends in a fade, not a line, when the camera sees past it.
+    vec2 rim = min(c.xy, 1.0 - c.xy);
+    return mix(1.0, sum / 144.0, smoothstep(0.0, 0.08, min(rim.x, rim.y)));
   #else
     return 1.0;
   #endif
@@ -125,7 +129,7 @@ void main() {
   colour = mix(colour, vec3(0.20, 0.52, 0.30), uWash);
   gl_FragColor = vec4(colour, 1.0);
   #include <colorspace_fragment>
-  #include <fog_fragment>
+  ${HAZE_FRAGMENT}
 }
 `;
 
@@ -157,6 +161,7 @@ export class GouacheMaterial extends THREE.ShaderMaterial {
       vertexColors: true,
       side: THREE.DoubleSide,
     });
+    this.uniforms.uLowMist = LOW_MIST;
     // Cards are single planes; both faces must block the sun.
     this.shadowSide = THREE.DoubleSide;
   }

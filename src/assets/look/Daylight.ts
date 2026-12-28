@@ -1,8 +1,6 @@
 import * as THREE from 'three';
+import { LOW_MIST } from './mist';
 
-/** The bright haze everything far away dissolves into. Never grey. */
-export const HAZE = new THREE.Color('#f7fdf4');
-const SKY_TOP = new THREE.Color('#a6eef6');
 
 const DEG = Math.PI / 180;
 /** Late morning: high enough for bright ground, low enough for shadows a child can see. */
@@ -20,23 +18,38 @@ export interface Daylight {
   follow(target: THREE.Vector3): void;
 }
 
-/** The fog that makes distance fade to bright haze. */
-export function createHaze(): THREE.Fog {
-  return new THREE.Fog(HAZE, 20, 64);
+/** The air of a place: what far things fade into, and how thick it is. */
+export interface Atmosphere {
+  haze: string;
+  skyTop: string;
+  near: number;
+  far: number;
+  /** How far up the sky the haze reaches, 0..1. */
+  skyRise: number;
+  /** Mist lying in the low places: strength 0..1, the height it thins from, and over how many metres. */
+  lowMist: readonly [number, number, number];
 }
 
-function createSky(): THREE.Mesh {
+export const CLEAR_MORNING: Atmosphere = { haze: '#f7fdf4', skyTop: '#a6eef6', near: 20, far: 64, skyRise: 0.1, lowMist: [0, 0, 1] };
+
+/** The fog that makes distance fade to bright haze. */
+export function createHaze(air: Atmosphere): THREE.Fog {
+  LOW_MIST.value.set(...air.lowMist);
+  return new THREE.Fog(air.haze, air.near, air.far);
+}
+
+function createSky(air: Atmosphere): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
     name: 'sky',
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uTop: { value: SKY_TOP }, uHaze: { value: HAZE } },
+    uniforms: { uTop: { value: new THREE.Color(air.skyTop) }, uHaze: { value: new THREE.Color(air.haze) }, uRise: { value: air.skyRise } },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 uTop; uniform vec3 uHaze; varying vec3 vDir;
+    fragmentShader: `uniform float uRise; uniform vec3 uTop; uniform vec3 uHaze; varying vec3 vDir;
       void main() {
         float up = normalize(vDir).y;
-        gl_FragColor = vec4(mix(uHaze, uTop, smoothstep(-0.005, 0.10, up)), 1.0);
+        gl_FragColor = vec4(mix(uHaze, uTop, smoothstep(-0.005, uRise, up)), 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -47,7 +60,7 @@ function createSky(): THREE.Mesh {
   return sky;
 }
 
-export function createDaylight(): Daylight {
+export function createDaylight(air: Atmosphere = CLEAR_MORNING): Daylight {
   const group = new THREE.Group();
   group.name = 'daylight';
 
@@ -69,7 +82,7 @@ export function createDaylight(): Daylight {
     Math.sin(ELEVATION),
     Math.cos(ELEVATION) * Math.cos(AZIMUTH),
   );
-  const sky = createSky();
+  const sky = createSky(air);
   group.add(sun, sun.target, sky);
 
   // Moving in whole shadow texels stops shadow edges crawling as the player walks.

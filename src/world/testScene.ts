@@ -20,6 +20,6 @@ export const TEST_SCENE: ScenePlan = {
     { x: 16.5, z: -30, yaw: 270, scale: 1.25 },
   ],
   start: { x: -0.5, z: 0.9, yaw: 24 },
-  letter: { letter: 'm', x: 1.25, z: 0.5 },
+  letters: [{ letter: 'm', model: 'block', x: 1.25, z: 0.5 }],
   bounds: { west: -13, east: 13, north: -13, south: 13 },
 };

@@ -1,4 +1,7 @@
 import type { ModelId } from '../assets/manifest';
+import type { Atmosphere } from '../assets/look/Daylight';
+import type { MistBank } from '../assets/look/mist';
+import type { CloseUpShot } from '../camera/FollowCameraRig';
 
 export interface Placement {
   id: string;
@@ -8,6 +11,34 @@ export interface Placement {
   /** World yaw in degrees; 0 faces +Z, towards the home camera. */
   yaw: number;
   scale?: number;
+  /** Set only for things that do not stand on the walkable ground. */
+  y?: number;
+}
+
+export interface LetterSpot { letter: string; model: ModelId; x: number; z: number }
+
+/** A place where the camera tips up to show the view, for as long as Chuck is inside it. */
+export interface Lookout {
+  name: string;
+  west: number;
+  east: number;
+  north: number;
+  south: number;
+  shot: CloseUpShot;
+  /** Shown the first time only. */
+  once?: boolean;
+}
+
+/** A house he can go into: its front and roof are hidden while he is inside. */
+export interface OpenHouse {
+  model: ModelId;
+  x: number;
+  y: number;
+  z: number;
+  halfWidth: number;
+  halfDepth: number;
+  /** The doorway in the front wall, from its left side to its right, measured from the middle. */
+  door: readonly [number, number];
 }
 
 /** One playable place, as plain data. */
@@ -19,9 +50,33 @@ export interface ScenePlan {
   /** Pines far off in the haze. Nobody can walk to these, so they have no colliders. */
   distantTrees: readonly { x: number; z: number; yaw: number; scale: number }[];
   start: { x: number; z: number; yaw: number };
-  letter: { letter: string; x: number; z: number };
+  letters: readonly LetterSpot[];
   /** Chuck is kept inside this. */
   bounds: { west: number; east: number; north: number; south: number };
   /** Grass rings are measured from the origin unless the plan covers a wide area evenly. */
   evenGrass?: boolean;
+  air?: Atmosphere;
+  /** The ground model brings its own smooth `floor` and unseen `walls`, over several levels. */
+  ownFloor?: boolean;
+  /** Models built in place, in world coordinates. `seeds` in one are where shrubs grow on it. */
+  scenery?: readonly ModelId[];
+  /** Strips grass must not grow through: bridges and stepping stones. */
+  bare?: readonly { from: readonly number[]; to: readonly number[]; width: number }[];
+  water?: ModelId;
+  mist?: readonly MistBank[];
+  house?: OpenHouse;
+  lookouts?: readonly Lookout[];
+  /** Points down the slide, x z y, from its top. */
+  slide?: readonly (readonly number[])[];
+}
+
+/** Every model a plan needs, so nothing else is downloaded. */
+export function modelsOf(plan: ScenePlan): ModelId[] {
+  const ids = new Set<ModelId>(['chuck', 'grass', plan.ground]);
+  for (const p of [...plan.placements, ...plan.letters]) ids.add(p.model);
+  for (const id of plan.scenery ?? []) ids.add(id);
+  if (plan.scenery?.length) ids.add('shrub');
+  if (plan.distantTrees.length) ids.add('tree');
+  for (const id of [plan.dressing, plan.water, plan.house?.model]) if (id) ids.add(id);
+  return [...ids];
 }

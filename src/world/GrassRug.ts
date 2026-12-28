@@ -21,8 +21,8 @@ export const RUG_RINGS: readonly RugRing[] = [
   { from: 27, to: 46, density: 0.8, scale: 2.2, far: true },
 ];
 
-/** A wide place seen from the walking camera: the same all over, so no ring shows as Chuck climbs. */
-export const EVEN_RUG: readonly RugRing[] = [{ from: 0, to: 62, density: 5, scale: 1.2, far: true }];
+/** A wide place seen from the walking camera: the same all over, so no ring shows as Chuck walks. */
+export const EVEN_RUG: readonly RugRing[] = [{ from: 0, to: 33, density: 3.2, scale: 1.45, far: true }];
 
 export interface Tuft {
   x: number;
@@ -64,7 +64,7 @@ function tuftSize(x: number, z: number, random: () => number): number {
  */
 export function scatterTufts(
   ground: THREE.BufferGeometry,
-  isCovered: (x: number, z: number) => boolean = () => false,
+  isCovered: (x: number, z: number, y: number) => boolean = () => false,
   rings: readonly RugRing[] = RUG_RINGS,
   seed = 7,
 ): Tuft[] {
@@ -91,7 +91,7 @@ export function scatterTufts(
       if (u + v > 1) { u = 1 - u; v = 1 - v; }
       const x = ax + bx * u + cx * v;
       const z = az + bz * u + cz * v;
-      if (isCovered(x, z)) continue;
+      if (isCovered(x, z, ay + by * u + cy * v)) continue;
       const value = 0.965 + 0.07 * random();
       const channel = (p: number, q: number, w: number): number => (p + (q - p) * u + (w - p) * v) * value;
       tufts.push({

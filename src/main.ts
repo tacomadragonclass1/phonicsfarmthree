@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { BlockState, Vec3 } from './core/contracts';
 import { FixedStepLoop } from './core/FixedStepLoop';
 import { AssetLibrary, AssetLoadError } from './assets/AssetLibrary';
-import { MODELS, SOUNDS, type ModelId } from './assets/manifest';
+import { SOUNDS } from './assets/manifest';
 import { configureRenderer } from './assets/look/Daylight';
 import { AudioEngine } from './audio/AudioEngine';
 import { PhonemeSequencer } from './audio/PhonemeSequencer';
@@ -21,7 +21,9 @@ import { Hud, type ElLike } from './ui/Hud';
 import { showFpsCounter } from './ui/FpsCounter';
 import { showPadDebug } from './ui/padDebug';
 import { BLOCK_SIZE, blockColliderCentre, buildScene, groundFromSky } from './world/buildScene';
-import { HILL } from './world/hill';
+import { GORGE } from './world/gorgeScene';
+import { modelsOf, type Lookout } from './world/scenePlan';
+import { SlideRide } from './world/SlideRide';
 import { TEST_SCENE } from './world/testScene';
 import { DebugSource, installDebugHook, letterSeen } from './debug';
 
@@ -65,21 +67,23 @@ async function boot(): Promise<void> {
     // `?mute` in the address: a silent game, for testing where sound is unwelcome.
     if (params.has('mute')) audio.silence();
 
-    const plan = params.has('test') ? TEST_SCENE : HILL;
-    const other = plan === HILL ? TEST_SCENE : HILL;
-    const wanted = (Object.keys(MODELS) as ModelId[]).filter((id) => id !== other.ground && id !== other.dressing);
+    const plan = params.has('test') ? TEST_SCENE : GORGE;
+    const letters = plan.letters.map((at) => at.letter);
     const [, physics] = await Promise.all([
-      library.load(wanted, (done, total) => hud.showLoading(done, total)),
+      library.load(modelsOf(plan), (done, total) => hud.showLoading(done, total)),
       PhysicsWorld.create(),
-      audio.load({ m: SOUNDS.m }, new URL(base, document.baseURI).href),
+      audio.load(Object.fromEntries(letters.map((letter) => [letter, SOUNDS[letter]])), new URL(base, document.baseURI).href),
     ]);
 
     const world = buildScene({ plan, scene, library, physics });
-    const { player, block } = world;
+    const { player, blocks } = world;
+    const viewOf = (id: string) => blocks.find((b) => b.state.id === id)?.view;
+    const slide = plan.slide ? new SlideRide(plan.slide) : null;
     const sequencer = new PhonemeSequencer(audio);
-    const rules = new CarryRules({ world: physics, blocks: [block.state], pedestals: [] });
+    const rules = new CarryRules({ world: physics, blocks: blocks.map((b) => b.state), pedestals: [] });
 
     const rig = new FollowCameraRig({ probe: physics, ...WALKING_VIEW });
+    rig.snap(player.body.position);
     const camera = createGameCamera(canvas.clientWidth / canvas.clientHeight);
 
     const debug = new DebugSource();
@@ -96,28 +100,33 @@ async function boot(): Promise<void> {
     const actionReady = (): boolean => rules.focus !== null || rules.carried !== null;
     const showReady = (): void => hud.setActionReady(actionReady());
     rules.on('focusChanged', (target) => {
-      block.view.setFocused(target !== null);
+      for (const b of blocks) b.view.setFocused(target?.kind === 'block' && target.block.id === b.state.id);
       showReady();
     });
     /** Where the carried letter is in the world; the close-up frames it with Chuck. */
     const carriedAt = new THREE.Vector3();
     /** Seconds the close-up stays even if he walks; after that, walking off ends it. */
     let closeUpHold = 0;
+    /** What the close-up on screen is for: only a letter's ends when he walks. */
+    let showing: 'letter' | 'lookout' | null = null;
+    let lookout: Lookout | null = null;
+    const seen = new Set<string>();
     /** The star button's place on screen, measured when the window changes. */
     let buttonRect: ScreenRect = { left: 0, top: 0, right: 0, bottom: 0 };
     rules.on('pickedUp', (picked: BlockState) => {
       physics.setEnabled(picked.id, false);
-      block.view.attachTo(player.view.carryAnchor);
+      viewOf(picked.id)?.attachTo(player.view.carryAnchor);
       sequencer.playSequence([picked.letter]);
       rig.startCloseUp(CLOSE_UP, { subject: carriedAt });
+      showing = 'letter';
       closeUpHold = Math.max(LETTER_HOLD, audio.duration(picked.letter));
       showReady();
     });
     rules.on('dropped', (dropped: BlockState) => {
-      rig.endCloseUp();
+      if (showing === 'letter') rig.endCloseUp();
       physics.setPosition(dropped.id, blockColliderCentre(dropped.position));
       physics.setEnabled(dropped.id, true);
-      block.view.attachTo(null);
+      viewOf(dropped.id)?.attachTo(null);
       sequencer.playSequence([dropped.letter]);
       showReady();
     });
@@ -129,6 +138,7 @@ async function boot(): Promise<void> {
     let pitchInput = 0;
     let zoomInput = 0;
     let frames = 0;
+    let clock = 0;
     /** Set from the console to see the place from anywhere. */
     let lookFrom: { eye: THREE.Vector3; at: THREE.Vector3 } | null = null;
 
@@ -136,16 +146,39 @@ async function boot(): Promise<void> {
       const s = input.sample();
       const dir = screenToWorld(s.moveX, s.moveY, rig.forwardYaw);
       copyVec(curr, prev);
-      if (s.jump) player.body.jump();
-      player.body.move(dir.x, dir.z, dt);
-      physics.step(dt);
-      copyVec(player.body.position, curr);
-      if (Math.hypot(dir.x, dir.z) > 0.1) facingYaw = Math.atan2(dir.x, dir.z);
-      rules.step(curr, { x: Math.sin(facingYaw), z: Math.cos(facingYaw) }, s.action);
+      if (slide && (slide.riding || slide.tryStart(curr))) {
+        const ride = slide.step(dt);
+        player.body.teleport(ride.position);
+        facingYaw = ride.yaw;
+        copyVec(player.body.position, curr);
+      } else {
+        if (s.jump) player.body.jump();
+        player.body.move(dir.x, dir.z, dt);
+        physics.step(dt);
+        copyVec(player.body.position, curr);
+        if (Math.hypot(dir.x, dir.z) > 0.1) facingYaw = Math.atan2(dir.x, dir.z);
+        rules.step(curr, { x: Math.sin(facingYaw), z: Math.cos(facingYaw) }, s.action);
+      }
       yawInput = s.cameraYaw;
       pitchInput = s.cameraPitch;
       zoomInput = s.cameraZoom;
       if (s.cameraReset) rig.resetView();
+    }
+
+    /** Tips the camera up to the view while he is at a lookout. A letter always comes first. */
+    function visitLookouts(): void {
+      const inside = (l: Lookout): boolean => curr.x > l.west && curr.x < l.east && curr.z > l.north && curr.z < l.south;
+      const here = plan.lookouts?.find((l) => inside(l) && !(l.once && seen.has(l.name))) ?? null;
+      if (here === lookout) return;
+      if (lookout) {
+        seen.add(lookout.name);
+        if (showing === 'lookout') rig.endCloseUp();
+      }
+      lookout = here;
+      if (here && !(showing === 'letter' && rig.inCloseUp)) {
+        rig.startCloseUp(here.shot);
+        showing = 'lookout';
+      }
     }
 
     function render(alpha: number, frameDt: number): void {
@@ -154,10 +187,13 @@ async function boot(): Promise<void> {
       const walking = Math.hypot(player.body.velocity.x, player.body.velocity.z) > 0.3;
       player.view.setMoving(walking);
       closeUpHold -= frameDt;
-      if (walking && closeUpHold <= 0) rig.endCloseUp();
+      if (walking && closeUpHold <= 0 && showing === 'letter') rig.endCloseUp();
+      visitLookouts();
       player.view.setCarrying(rules.carried !== null);
       player.view.update(frameDt);
-      block.view.update(frameDt);
+      for (const b of blocks) b.view.update(frameDt);
+      clock += frameDt;
+      world.update(clock, curr);
 
       player.view.carryAnchor.getWorldPosition(carriedAt);
       const pose = rig.update(player.view.root.position, player.body.velocity, yawInput, frameDt, pitchInput, zoomInput);
@@ -176,10 +212,16 @@ async function boot(): Promise<void> {
       frames += 1;
     }
 
-    /** Pixels the letter block covers. */
+    /** The letter that matters now: the one he holds, or else the nearest. */
+    function nearestBlock(): (typeof blocks)[number] {
+      const far = (b: (typeof blocks)[number]): number => (b.state.carried ? -1 : Math.hypot(b.state.position.x - curr.x, b.state.position.z - curr.z));
+      return blocks.reduce((best, b) => (far(b) < far(best) ? b : best));
+    }
+
+    /** Pixels that letter's block covers. */
     function letterRect(): ScreenRect | null {
       const surface = renderer.domElement;
-      return boxOnScreen(block.view.body.matrixWorld, BLOCK_SIZE, camera, surface.clientWidth, surface.clientHeight);
+      return boxOnScreen(nearestBlock().view.body.matrixWorld, BLOCK_SIZE, camera, surface.clientWidth, surface.clientHeight);
     }
 
     function measureButton(): void {
@@ -208,21 +250,23 @@ async function boot(): Promise<void> {
         copyVec(player.body.position, curr);
       },
       reset: () => rig.resetView(),
-      look: (eye, at) => {
+      look: (eye, at, hazy = false) => {
         lookFrom = { eye: new THREE.Vector3(...eye), at: new THREE.Vector3(...at) };
-        scene.fog = null;
+        if (!hazy) scene.fog = null;
       },
       letter: () => ({
         rect: letterRect(),
         button: { left: buttonRect.left, top: buttonRect.top, right: buttonRect.right, bottom: buttonRect.bottom },
-        ...letterSeen(camera, block.view.body, BLOCK_SIZE, player.view.root),
+        ...letterSeen(camera, nearestBlock().view.body, BLOCK_SIZE, player.view.root),
       }),
       state: () => ({
         player: { ...player.body.position },
         grounded: player.body.grounded,
         focus: rules.focus?.kind === 'block' ? rules.focus.block.id : null,
         carried: rules.carried?.id ?? null,
-        block: { ...block.state.position },
+        block: { ...nearestBlock().state.position },
+        riding: slide?.riding ?? false,
+        lookout: lookout?.name ?? null,
         camera: { position: { ...rig.pose.position }, lookAt: { ...rig.pose.lookAt }, yaw: rig.pose.yaw, distance: rig.pose.distance, closeUp: rig.inCloseUp },
         frames,
         tufts: world.tuftCount,

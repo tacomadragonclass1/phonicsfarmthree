@@ -3,22 +3,26 @@ import type { BlockState, Vec3 } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import type { AssetLibrary } from '../assets/AssetLibrary';
 import { MODELS } from '../assets/manifest';
-import { createDaylight, createHaze, type Daylight } from '../assets/look/Daylight';
-import { applyGouache } from '../assets/look/GouacheMaterial';
+import { CLEAR_MORNING, createDaylight, createHaze, type Daylight } from '../assets/look/Daylight';
+import { applyGouache, type GouacheMaterial } from '../assets/look/GouacheMaterial';
+import { createMistBanks } from '../assets/look/mist';
+import { WaterMaterial } from '../assets/look/WaterMaterial';
 import type { CharacterBody } from '../physics/CharacterBody';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { BlockView } from './BlockView';
 import { CharacterView } from './CharacterView';
 import { staticFromSpec, worldTriangles } from './colliders';
 import { buildRug, EVEN_RUG, RUG_RINGS, scatterTufts } from './GrassRug';
-import type { ScenePlan } from './scenePlan';
+import type { OpenHouse, ScenePlan } from './scenePlan';
 
 const DEG = Math.PI / 180;
 const BLOCK_HALF = 0.4;
+/** In mist, grass further from Chuck than this is only its painted ground. */
+const RUG_REACH = 21;
 /** Above any ground there is, so a ray down from here always finds it. */
 const SKY_HIGH = 26;
 
-/** Height of the ground itself at a spot, however high the hill; 0 off the edge of the world. */
+/** Height of the ground itself at a spot, however high the place; 0 off the edge of the world. */
 export function groundFromSky(physics: PhysicsWorld, x: number, z: number): number {
   return physics.groundHeight(x, z, SKY_HIGH, (id) => id.startsWith('terrain'), 2 * SKY_HIGH) ?? 0;
 }
@@ -27,13 +31,75 @@ export const BLOCK_SIZE = BLOCK_HALF * 2;
 export interface BuiltScene {
   daylight: Daylight;
   player: { body: CharacterBody; view: CharacterView };
-  block: { state: BlockState; view: BlockView };
+  blocks: { state: BlockState; view: BlockView }[];
   tuftCount: number;
+  /** Moves water, mist and sails, and opens the house while Chuck is in it. */
+  update(time: number, chuck: Vec3): void;
 }
 
 /** A resting block's collider is not at its bottom centre, so callers need this. */
 export function blockColliderCentre(position: Vec3): Vec3 {
   return { x: position.x, y: position.y + BLOCK_HALF, z: position.z };
+}
+
+/** Distance from a spot to the line between two others, in plan view. */
+function toStrip(x: number, z: number, [ax, az]: readonly number[], [bx, bz]: readonly number[]): number {
+  const dx = bx - ax, dz = bz - az;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+}
+
+/** Shrubs growing where the rock model says: each small triangle of a `seeds` mesh is a place, a size and a colour. */
+function growShrubs(root: THREE.Object3D, shrub: THREE.BufferGeometry, material: GouacheMaterial): void {
+  const seeds: THREE.Mesh[] = [];
+  root.traverse((node) => { if (node instanceof THREE.Mesh && node.name.startsWith('seeds')) seeds.push(node); });
+  const node = new THREE.Object3D();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), colour = new THREE.Color();
+  for (const mesh of seeds) {
+    const { position, color } = mesh.geometry.attributes;
+    const order = mesh.geometry.index;
+    const count = (order ? order.count : position.count) / 3;
+    const plants = new THREE.InstancedMesh(shrub, material, count);
+    plants.name = mesh.name.replace('seeds', 'shrubs');
+    for (let i = 0; i < count; i++) {
+      const at = [0, 1, 2].map((k) => (order ? order.getX(3 * i + k) : 3 * i + k));
+      // The long side starts at the place itself; exporters may turn a triangle's corners round.
+      const lengths = at.map((p, k) => a.fromBufferAttribute(position, p).distanceTo(b.fromBufferAttribute(position, at[(k + 1) % 3])));
+      const size = Math.max(...lengths);
+      let place = at[0];
+      for (const p of at) if (position.getX(p) < position.getX(place) || (position.getX(p) === position.getX(place) && position.getZ(p) > position.getZ(place))) place = p;
+      node.position.fromBufferAttribute(position, place);
+      node.rotation.y = i * 2.4;
+      node.scale.set(size, size * (0.8 + 0.3 * ((i * 0.618) % 1)), size);
+      node.updateMatrix();
+      plants.setMatrixAt(i, node.matrix);
+      plants.setColorAt(i, colour.setRGB(color.getX(place), color.getY(place), color.getZ(place)));
+    }
+    plants.receiveShadow = true;
+    plants.computeBoundingSphere();
+    mesh.parent?.add(plants);
+    mesh.removeFromParent();
+  }
+}
+
+/** Four walls with a gap for the door. */
+function wallHouse(physics: PhysicsWorld, house: OpenHouse): void {
+  const { x, y, z, halfWidth: w, halfDepth: d, door } = house;
+  const wall = (id: string, west: number, east: number, north: number, south: number): void => physics.addStatic({
+    id: `house-${id}`, layer: Layer.World, shape: { kind: 'box', halfExtents: [(east - west) / 2, 1.2, (south - north) / 2] },
+    position: { x: x + (west + east) / 2, y: y + 1.2, z: z + (north + south) / 2 },
+  });
+  // Named as ground, so a letter put down inside rests on the boards.
+  physics.addStatic({
+    id: 'terrain-house', layer: Layer.World, shape: { kind: 'box', halfExtents: [w + 0.2, 0.05, d + 0.2] }, position: { x, y: y + 0.05, z },
+  });
+  wall('back', -w, w, -d - 0.1, -d + 0.1);
+  wall('left', -w - 0.1, -w + 0.1, -d, d);
+  wall('right', w - 0.1, w + 0.1, -d, d);
+  wall('front-left', -w, door[0], d - 0.1, d + 0.1);
+  wall('front-right', door[1], w, d - 0.1, d + 0.1);
+  wall('bed', 1.24, w, -d, -0.05);
+  wall('table', -w, -1.3, -d, -0.75);
 }
 
 /** Cottage floors plus their porches and steps, each in its cottage's own turned axes. */
@@ -59,9 +125,11 @@ function meshNamed(root: THREE.Object3D, name: string): THREE.Mesh {
 
 export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; library: AssetLibrary; physics: PhysicsWorld }): BuiltScene {
   const { plan, scene, library, physics } = options;
-  const daylight = createDaylight();
+  const air = plan.air ?? CLEAR_MORNING;
+  const daylight = createDaylight(air);
   scene.add(daylight.group);
-  scene.fog = createHaze();
+  scene.fog = createHaze(air);
+  const moving: ((time: number, chuck: Vec3) => void)[] = [];
 
   const ground = library.instantiate(plan.ground);
   applyGouache(ground, { brush: 0.05 });
@@ -69,30 +137,92 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   const path = meshNamed(ground, 'path');
   const grass = meshNamed(ground, 'grass_base');
   // Only the lip of the rug drops a shadow, on the path beside it.
-  meshNamed(ground, 'grass_rim').castShadow = true;
-  for (const [id, mesh] of [['terrain-path', path], ['terrain-grass', grass]] as const) {
+  meshNamed(ground, 'grass_rim').castShadow = !plan.ownFloor;
+  const solid: [string, THREE.Mesh][] = plan.ownFloor ? [['terrain-floor', meshNamed(ground, 'floor')], ['walls', meshNamed(ground, 'walls')]]
+    : [['terrain-path', path], ['terrain-grass', grass]];
+  for (const [id, mesh] of solid) {
     physics.addStatic({ id, shape: { kind: 'trimesh', ...worldTriangles(mesh) }, position: { x: 0, y: 0, z: 0 }, layer: Layer.World });
+    if (plan.ownFloor) mesh.removeFromParent();
   }
 
   const tuftModel = library.instantiate('grass');
   const tuftMaterial = applyGouache(tuftModel);
-  const tufts = scatterTufts(grass.geometry, insideCottages(plan), plan.evenGrass ? EVEN_RUG : RUG_RINGS);
-  scene.add(buildRug(meshNamed(tuftModel, 'grass').geometry, meshNamed(tuftModel, 'grass_far').geometry, tuftMaterial, tufts));
+  const house = plan.house;
+  const waterLine = plan.water ? meshNamed(library.get(plan.water).scene, 'water').geometry.getAttribute('position').getY(0) : -Infinity;
+  const inCottage = insideCottages(plan);
+  const covered = (x: number, z: number, y: number): boolean => y < waterLine + 0.12 || inCottage(x, z)
+    || (plan.bare?.some((strip) => toStrip(x, z, strip.from, strip.to) < strip.width / 2 + 0.3) ?? false)
+    || (house !== undefined && Math.abs(x - house.x) < house.halfWidth + 0.35 && Math.abs(z - house.z) < house.halfDepth + 0.35);
+  const tufts = scatterTufts(grass.geometry, covered, plan.evenGrass ? EVEN_RUG : RUG_RINGS);
+  const rug = buildRug(meshNamed(tuftModel, 'grass').geometry, meshNamed(tuftModel, 'grass_far').geometry, tuftMaterial, tufts);
+  scene.add(rug);
+  if (plan.mist) {
+    // Tufts the mist has already swallowed need no drawing.
+    const tiles = rug.children.filter((node): node is THREE.InstancedMesh => node instanceof THREE.InstancedMesh);
+    moving.push((_, chuck) => {
+      for (const tile of tiles) {
+        const c = tile.boundingSphere?.center;
+        if (c) tile.visible = Math.hypot(c.x - chuck.x, c.z - chuck.z) < RUG_REACH;
+      }
+    });
+  }
 
   const groundY = (x: number, z: number): number => groundFromSky(physics, x, z);
 
   for (const place of plan.placements) {
     const model = library.instantiate(place.model);
     // Leaves turn slowly from light to dark so a clump reads as one soft ball; built things turn quickly.
-    const leafy = place.model === 'tree' || place.model === 'bush' || place.model === 'bushYellow';
+    const leafy = ['tree', 'bush', 'bushYellow', 'lightBush', 'lightGold', 'roundTree', 'blossomTree', 'bamboo'].includes(place.model);
     applyGouache(model, leafy ? { ramp: [-0.25, 0.6] } : {});
-    model.position.set(place.x, groundY(place.x, place.z), place.z);
+    model.position.set(place.x, place.y ?? groundY(place.x, place.z), place.z);
     model.rotation.y = place.yaw * DEG;
     model.scale.setScalar(place.scale ?? 1);
     scene.add(model);
     const entry = MODELS[place.model];
+    const sails = model.getObjectByName('sails');
+    if (sails) moving.push((time) => { sails.rotation.z = -time * 0.45; });
     const solid = staticFromSpec(place.id, entry.collider, model, Layer.World, entry.blocksCamera);
     if (solid) physics.addStatic(solid);
+  }
+
+  for (const id of plan.scenery ?? []) {
+    const model = library.instantiate(id);
+    const material = applyGouache(model, id === 'gorgeFar' ? { ramp: [-0.2, 0.5], wash: 0.12 } : { ramp: [-0.1, 0.45] });
+    if (id === 'gorgeRocks') {
+      const shrub = meshNamed(library.instantiate('shrub'), 'shrub').geometry;
+      growShrubs(model, shrub, applyGouache(library.instantiate('shrub'), { ramp: [-0.25, 0.6] }));
+      // The rocks stop the camera; the unseen walls stop Chuck well before he touches them.
+      physics.addStatic({ id, shape: { kind: 'trimesh', ...worldTriangles(library.get(id).scene) }, position: { x: 0, y: 0, z: 0 }, layer: Layer.World, blocksCamera: true });
+    }
+    material.name = id;
+    scene.add(model);
+  }
+
+  if (plan.water) {
+    const water = library.instantiate(plan.water);
+    const material = new WaterMaterial();
+    water.traverse((node) => { if (node instanceof THREE.Mesh) node.material = material; });
+    scene.add(water);
+    moving.push((time) => { material.time = time; });
+  }
+
+  if (plan.mist) {
+    const banks = createMistBanks(plan.mist, new THREE.Color(air.haze));
+    scene.add(banks.mesh);
+    moving.push(banks.update);
+  }
+
+  if (house) {
+    const model = library.instantiate(house.model);
+    applyGouache(model);
+    model.position.set(house.x, house.y, house.z);
+    scene.add(model);
+    wallHouse(physics, house);
+    const lid = [model.getObjectByName('front'), model.getObjectByName('roof')];
+    moving.push((_, chuck) => {
+      const inside = Math.abs(chuck.x - house.x) < house.halfWidth && Math.abs(chuck.z - house.z) < house.halfDepth + 0.25 && Math.abs(chuck.y - house.y) < 1.5;
+      for (const part of lid) if (part) part.visible = !inside;
+    });
   }
 
   if (plan.dressing) {
@@ -101,19 +231,21 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     scene.add(dressing);
   }
 
-  const farPine = library.instantiate('tree');
-  applyGouache(farPine, { ramp: [-0.25, 0.6], wash: 0.28 });
-  for (const place of plan.distantTrees) {
-    const pine = farPine.clone();
-    pine.position.set(place.x, groundY(place.x, place.z), place.z);
-    pine.rotation.y = place.yaw * DEG;
-    pine.scale.setScalar(place.scale);
-    scene.add(pine);
+  if (plan.distantTrees.length) {
+    const farPine = library.instantiate('tree');
+    applyGouache(farPine, { ramp: [-0.25, 0.6], wash: 0.28 });
+    for (const place of plan.distantTrees) {
+      const pine = farPine.clone();
+      pine.position.set(place.x, groundY(place.x, place.z), place.z);
+      pine.rotation.y = place.yaw * DEG;
+      pine.scale.setScalar(place.scale);
+      scene.add(pine);
+    }
   }
 
   const { west, east, north, south } = plan.bounds;
   const midX = (west + east) / 2, midZ = (north + south) / 2;
-  for (const [id, x, z] of [['e', east + 0.5, midZ], ['w', west - 0.5, midZ], ['s', midX, south + 0.5], ['n', midX, north - 0.5]] as const) {
+  if (!plan.ownFloor) for (const [id, x, z] of [['e', east + 0.5, midZ], ['w', west - 0.5, midZ], ['s', midX, south + 0.5], ['n', midX, north - 0.5]] as const) {
     const side = id === 'e' || id === 'w';
     physics.addStatic({
       id: `edge-${id}`,
@@ -129,19 +261,24 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   const view = new CharacterView({ model: chuck, clips: library.get('chuck').clips, carryOffset: [0, 0.27, 0.50] });
   scene.add(view.root);
 
-  const at = plan.letter;
-  const state: BlockState = {
-    id: 'block-m', letter: at.letter, position: { x: at.x, y: groundY(at.x, at.z) + 0.01, z: at.z },
-    carried: false, pedestalId: null, silentDrops: false,
-  };
-  // No rim light on the block: on a face seen at an angle it would fade the letter.
-  const blockModel = library.instantiate('block');
-  const blockView = new BlockView({ state, model: blockModel, material: applyGouache(blockModel) });
-  scene.add(blockView.root);
-  physics.addStatic({
-    id: state.id, shape: { kind: 'box', halfExtents: [BLOCK_HALF, BLOCK_HALF, BLOCK_HALF] },
-    position: blockColliderCentre(state.position), layer: Layer.Block,
+  const blocks = plan.letters.map((at) => {
+    const state: BlockState = {
+      id: `block-${at.letter}`, letter: at.letter, position: { x: at.x, y: groundY(at.x, at.z) + 0.03, z: at.z },
+      carried: false, pedestalId: null, silentDrops: false,
+    };
+    // No rim light on a block: on a face seen at an angle it would fade the letter.
+    const model = library.instantiate(at.model);
+    const blockView = new BlockView({ state, model, material: applyGouache(model) });
+    scene.add(blockView.root);
+    physics.addStatic({
+      id: state.id, shape: { kind: 'box', halfExtents: [BLOCK_HALF, BLOCK_HALF, BLOCK_HALF] },
+      position: blockColliderCentre(state.position), layer: Layer.Block,
+    });
+    return { state, view: blockView };
   });
 
-  return { daylight, player: { body: physics.createCharacter(start), view }, block: { state, view: blockView }, tuftCount: tufts.length };
+  return {
+    daylight, player: { body: physics.createCharacter(start), view }, blocks, tuftCount: tufts.length,
+    update: (time, chuckAt) => { for (const move of moving) move(time, chuckAt); },
+  };
 }

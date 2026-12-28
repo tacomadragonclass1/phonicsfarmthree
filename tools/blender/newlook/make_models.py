@@ -16,7 +16,6 @@ from mathutils import Matrix, Vector, noise  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import gouache as g  # noqa: E402
-import hill  # noqa: E402
 import palette as c  # noqa: E402
 from gouache import Paint, Part  # noqa: E402
 
@@ -122,28 +121,38 @@ class TestLand:
         return p.length <= 20
 
 
-class HillLand:
-    """Phoneme Village and CVC Land."""
-    name = 'hill_ground'
-    xs = hill.steps(hill.PLAN['bounds']['west'] - 3, hill.PLAN['bounds']['east'] + 3)
-    zs = hill.steps(hill.PLAN['bounds']['north'] - 4, hill.PLAN['bounds']['south'] + 6)
-    distance = staticmethod(hill.distance)
-    height = staticmethod(hill.height)
-    lip_step = 0.17
-
-    @staticmethod
-    def paint(x, z):
-        return hill.bank_paint(grass_paint(x, z), x, z)
-
-    @staticmethod
-    def has_lip(p):
-        return True
-
-
 def ground(land=TestLand):
     m = g.reset()
+    path, grass, rim = ground_parts(land)
+    g.to_object('path', path, m)
+    g.to_object('grass_base', grass, m)
+    g.to_object('grass_rim', rim, m)
+    g.export(os.path.join(OUT, f'{land.name}.glb'))
+
+
+def ground_parts(land):
+    """The path, the grass laid over it, and the grass's ragged lip. `land.edge` (negative inside) cuts it to an outline."""
     xs, zs, path_distance, hills, grass_paint = land.xs, land.zs, land.distance, land.height, land.paint
     dist = [[path_distance(x, z) for z in zs] for x in xs]
+    edge = getattr(land, 'edge', None)
+    off = [[edge(x, z) for z in zs] for x in xs] if edge else None
+
+    def onto(x, z, fn, sign):
+        """Slide a corner that is over a line back onto it."""
+        for _ in range(4):
+            d = fn(x, z) * sign
+            if d >= 0:
+                break
+            e = 0.05
+            gx = (fn(x + e, z) * sign - d) / e
+            gz = (fn(x, z + e) * sign - d) / e
+            k = gx * gx + gz * gz or 1
+            x, z = x - d * gx / k, z - d * gz / k
+        return x, z
+
+    def toward(x, z):
+        """Distance to the nearest line the grass stops at."""
+        return min(path_distance(x, z), -edge(x, z)) if edge else path_distance(x, z)
 
     def up(x, z, e=0.4):
         return Vector((hills(x - e, z) - hills(x + e, z), hills(x, z + e) - hills(x, z - e), 2 * e)).normalized()
@@ -154,6 +163,8 @@ def ground(land=TestLand):
     def path_vertex(i, j):
         if (i, j) not in path_index:
             x, z = xs[i], zs[j]
+            if edge:
+                x, z = onto(x, z, edge, -1)
             path_index[i, j] = len(path.v)
             path.add([(x, -z, hills(x, z))], [up(x, z)], [path_paint(x, z)], [])
         return path_index[i, j]
@@ -162,15 +173,9 @@ def ground(land=TestLand):
         if (i, j) not in grass_index:
             x, z = xs[i], zs[j]
             # A corner that falls on the path slides back to the path's edge.
-            for _ in range(4):
-                d = path_distance(x, z)
-                if d >= 0:
-                    break
-                e = 0.05
-                gx = (path_distance(x + e, z) - d) / e
-                gz = (path_distance(x, z + e) - d) / e
-                k = gx * gx + gz * gz or 1
-                x, z = x - d * gx / k, z - d * gz / k
+            x, z = onto(x, z, path_distance, 1)
+            if edge:
+                x, z = onto(x, z, edge, -1)
             grass_index[i, j] = len(grass.v)
             grass.add([(x, -z, hills(x, z) + GRASS_LIFT)], [up(x, z)], [grass_paint(x, z)], [])
         return grass_index[i, j]
@@ -178,6 +183,8 @@ def ground(land=TestLand):
     for i in range(len(xs) - 1):
         for j in range(len(zs) - 1):
             corners = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)]
+            if edge and min(off[a][b] for a, b in corners) > 0:
+                continue
             ds = [dist[a][b] for a, b in corners]
             if min(ds) < 0.5:
                 path.f.append(tuple(path_vertex(a, b) for a, b in corners))
@@ -202,8 +209,8 @@ def ground(land=TestLand):
         for k in range(count):
             p = va.lerp(vb, (k + rng.random()) / count)
             e = 0.06
-            d = path_distance(p.x, -p.y)
-            out = Vector((-(path_distance(p.x + e, -p.y) - d), (path_distance(p.x, -p.y + e) - d), 0))
+            d = toward(p.x, -p.y)
+            out = Vector((-(toward(p.x + e, -p.y) - d), (toward(p.x, -p.y + e) - d), 0))
             if out.length < 1e-6:
                 continue
             out.normalize()
@@ -219,15 +226,7 @@ def ground(land=TestLand):
                           @ rot('Z', rng.uniform(-30, 30)) @ rot('X', rng.uniform(52, 80)))
             scrap = leaf_fan(rng, 3, big, paint, matrix)
             rim.join(scrap)
-
-    g.to_object('path', path, m)
-    g.to_object('grass_base', grass, m)
-    g.to_object('grass_rim', rim, m)
-    g.export(os.path.join(OUT, f'{land.name}.glb'))
-
-
-def hill_ground():
-    ground(HillLand)
+    return path, grass, rim
 
 
 def blade(w, h, lean=0.0):
@@ -613,7 +612,7 @@ def glyph(letter, size):
     return [((v.x - mid.x) * k, (v.y - mid.y) * k) for v in vs], fs
 
 
-def block(letter='m'):
+def block(letter='m', ink=c.INK):
     m = g.reset()
     p = Part()
     s = 0.4
@@ -627,14 +626,14 @@ def block(letter='m'):
         if frame is sides[-1]:
             continue  # the top stays blank: from behind, an m there would read as a w
         n = Vector((0, -1, 0))
-        part = Part().add([(x, -s - 0.0215, z) for x, z in pts], [n] * len(pts), [c.INK] * len(pts), faces)
+        part = Part().add([(x, -s - 0.0215, z) for x, z in pts], [n] * len(pts), [ink] * len(pts), faces)
         # Font triangles may wind either way; the glyph must face out.
         a, b, d = (part.v[i] for i in part.f[0][:3])
         if (b - a).cross(d - a).y > 0:
             part.f = [tuple(reversed(f)) for f in part.f]
         p.join(part, frame)
     g.to_object('block', p, m)
-    g.export(os.path.join(OUT, 'block.glb'))
+    g.export(os.path.join(OUT, 'block.glb' if letter == 'm' else f'block_{letter}.glb'))
 
 
 # ------------------------------------------------------------------ chuck ---
@@ -848,10 +847,13 @@ def animate(parts):
     clip('walk', 14, walk)
 
 
-BUILDERS = {'ground': ground, 'hill_ground': hill_ground, 'grass': grass, 'tree': tree, 'bush': bush, 'bush_yellow': bush_yellow, 'dressing': dressing, 'rock': rock,
+BUILDERS = {'block_s': lambda: block('s'), 'block_t': lambda: block('t'), 'block_a': lambda: block('a', c.VOWEL),
+            'ground': ground, 'grass': grass, 'tree': tree, 'bush': bush, 'bush_yellow': bush_yellow, 'dressing': dressing, 'rock': rock,
             'cottage': cottage, 'block': block, 'chuck': chuck}
 
 if __name__ == '__main__':
+    import gorge_models  # noqa: E402  (it builds on this file)
+    BUILDERS.update(gorge_models.BUILDERS)
     names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     os.makedirs(OUT, exist_ok=True)
     for name in names or BUILDERS:

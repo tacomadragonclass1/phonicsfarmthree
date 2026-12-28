@@ -55,6 +55,8 @@ export interface CloseUpOptions {
 
 /** Seconds to ease into a close-up, and out again. */
 export const CLOSE_UP_EASE = 0.9;
+/** How fast one shot turns into another when the second starts before the first is over. */
+const SHOT_RATE = 3.5;
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const finite = (v: number) => Number.isFinite(v);
@@ -82,6 +84,11 @@ export class FollowCameraRig {
 
   private shot: CloseUpShot | null = null;
   private subject: Vec3 | null = null;
+  /** The shot as drawn: it slides from one to the next when a new shot starts inside another. */
+  private readonly drawn: CloseUpShot = { distance: 1, pitch: 0, lookHeight: 0 };
+  /** How much the subject shares the frame, 0..1. */
+  private subjectShare = 0;
+  private subjectWanted = 0;
   /** 0 is the player's own view, 1 the close-up; linear in time, smoothed when read. */
   private closeness = 0;
   /** Asked to end; it still finishes arriving first. */
@@ -198,8 +205,16 @@ export class FollowCameraRig {
 
   /** Ease into a close-up. It holds until endCloseUp or the player moves the camera. */
   startCloseUp(shot: CloseUpShot, options: CloseUpOptions = {}): void {
+    this.subjectWanted = options.subject ? 1 : 0;
+    if (!this.shot) {
+      Object.assign(this.drawn, shot);
+      this.subject = options.subject ?? null;
+      this.subjectShare = this.subjectWanted;
+    } else if (options.subject) {
+      if (!this.subject) this.subjectShare = 0;
+      this.subject = options.subject;
+    }
     this.shot = shot;
-    this.subject = options.subject ?? null;
     this.ending = false;
     this.easingOut = false;
   }
@@ -219,8 +234,8 @@ export class FollowCameraRig {
     if (!this.shot) return;
     const opts = this.opts;
     const t = smooth(this.closeness);
-    this.pitchNow = clamp(lerp(this.pitchNow, this.shot.pitch, t), opts.pitchMin, opts.pitchMax);
-    this.distanceNow = clamp(lerp(this.distanceNow, this.shot.distance, t), opts.distanceMin, opts.distanceMax);
+    this.pitchNow = clamp(lerp(this.pitchNow, this.drawn.pitch, t), opts.pitchMin, opts.pitchMax);
+    this.distanceNow = clamp(lerp(this.distanceNow, this.drawn.distance, t), opts.distanceMin, opts.distanceMax);
     this.carryOver.x = this.pose.lookAt.x - this.focus.x;
     this.carryOver.y = this.pose.lookAt.y - this.focus.y - opts.lookHeight;
     this.carryOver.z = this.pose.lookAt.z - this.focus.z;
@@ -233,6 +248,10 @@ export class FollowCameraRig {
   private stepCloseUp(dt: number): void {
     this.carryOverLeft = Math.max(0, this.carryOverLeft - dt / CLOSE_UP_EASE);
     if (!this.shot) return;
+    this.drawn.distance = damp(this.drawn.distance, this.shot.distance, SHOT_RATE, dt);
+    this.drawn.pitch = damp(this.drawn.pitch, this.shot.pitch, SHOT_RATE, dt);
+    this.drawn.lookHeight = damp(this.drawn.lookHeight, this.shot.lookHeight, SHOT_RATE, dt);
+    this.subjectShare = damp(this.subjectShare, this.subjectWanted, SHOT_RATE, dt);
     if (this.ending && this.closeness >= 1) this.easingOut = true;
     this.closeness = clamp(this.closeness + (this.easingOut ? -dt : dt) / CLOSE_UP_EASE, 0, 1);
     if (this.easingOut && this.closeness === 0) {
@@ -293,11 +312,11 @@ export class FollowCameraRig {
     this.stepCloseUp(dt);
     const t = smooth(this.closeness);
     this.setLookAt(t, target);
-    this.pitchDrawn = this.shot ? lerp(this.pitchNow, this.shot.pitch, t) : this.pitchNow;
+    this.pitchDrawn = this.shot ? lerp(this.pitchNow, this.drawn.pitch, t) : this.pitchNow;
 
     // The sweep is measured against the full distance, so the fraction it
     // returns is directly the fraction of the distance the camera may use.
-    const full = this.shot ? lerp(this.distanceNow, this.shot.distance, t) : this.distanceNow;
+    const full = this.shot ? lerp(this.distanceNow, this.drawn.distance, t) : this.distanceNow;
     this.placeAt(full);
     const fraction = this.probe ? clamp(this.probe.sweep(this.pose.lookAt, this.pose.position, opts.probeRadius), 0, 1) : 1;
     const nearest = Math.min(opts.minDistance, full);
@@ -318,9 +337,10 @@ export class FollowCameraRig {
     look.z = this.focus.z + this.carryOver.z * left;
     if (!this.shot) return;
     const other = this.subject ?? target;
-    look.x = lerp(look.x, (target.x + other.x) / 2, t);
-    look.y = lerp(look.y, this.focus.y + this.shot.lookHeight, t);
-    look.z = lerp(look.z, (target.z + other.z) / 2, t);
+    const share = this.subjectShare / 2;
+    look.x = lerp(look.x, lerp(target.x, other.x, share), t);
+    look.y = lerp(look.y, this.focus.y + this.drawn.lookHeight, t);
+    look.z = lerp(look.z, lerp(target.z, other.z, share), t);
   }
 
   /** Camera sits behind lookAt along yaw, raised by pitch, at distance d. */

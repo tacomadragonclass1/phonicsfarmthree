@@ -410,6 +410,20 @@ describe('the close-up', () => {
     }
   });
 
+  it('slides from one shot into another that starts before the first is over', () => {
+    const rig = walking();
+    rig.startCloseUp({ distance: 15, pitch: (15 * Math.PI) / 180, lookHeight: 2 });
+    run(rig, 2);
+    const before = structuredClone(rig.pose);
+    rig.startCloseUp(CLOSE_UP, { subject: letter });
+    rig.update(ZERO, ZERO, 0, FRAME);
+    const jump = Math.hypot(rig.pose.position.x - before.position.x, rig.pose.position.y - before.position.y, rig.pose.position.z - before.position.z);
+    expect(jump).toBeLessThan(1);
+    run(rig, 4);
+    expect(rig.pose.distance).toBeCloseTo(CLOSE_UP.distance, 2);
+    expect(rig.pose.lookAt.x).toBeCloseTo(letter.x / 2, 2);
+  });
+
   it('reset during a close-up goes to the home view', () => {
     const rig = walking();
     rig.startCloseUp(CLOSE_UP, { subject: letter });
