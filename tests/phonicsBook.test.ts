@@ -4,7 +4,7 @@ import { LETTER_ROUNDS } from '../src/game/letterRounds';
 import { freshPages, isComplete, PhonicsBook, STICKERS } from '../src/game/PhonicsBook';
 import { Script } from '../src/game/Script';
 
-const lines = { intro: 'intro', yes: ['yes'], no: ['no'], again: 'again', hint: 'hint', done: 'sticker' };
+const lines = { vowel: 'vowel', intro: 'intro', yes: ['yes'], no: ['no'], again: 'again', hint: 'hint', done: 'sticker' };
 
 function open(at = 1, pages = freshPages(LETTER_ROUNDS), opened = 1) {
   pages.slice(0, opened).forEach((page) => { page.open = true; });
@@ -42,6 +42,34 @@ describe('PhonicsBook', () => {
     b.book.close();
     b.book.close();
     expect(b.closed()).toBe(1);
+  });
+
+  it('names the vowel as the page opens, takes a breath, then says what to do', () => {
+    const b = open(2, undefined, 2);
+    b.book.begin();
+    b.quiet();
+    expect(b.played).toEqual(['vowel', 'i']);
+    b.book.step(0.3);
+    expect(b.played).toHaveLength(2);
+    b.book.step(0.5);
+    expect(b.played).toEqual(['vowel', 'i', 'intro']);
+    b.quiet();
+    b.book.step(1);
+    expect(b.played).toHaveLength(3);
+  });
+
+  it('does not explain to a child who has already begun, or turned the page', () => {
+    const begun = open();
+    begun.book.begin();
+    begun.book.words?.place('m', 0);
+    begun.quiet();
+    begun.book.step(1);
+    expect(begun.played).not.toContain('intro');
+    const turned = open();
+    turned.book.begin();
+    turned.book.turn(1);
+    turned.book.step(1);
+    expect(turned.played).not.toContain('intro');
   });
 
   it('may be shut with words missing, and keeps those found for next time', () => {

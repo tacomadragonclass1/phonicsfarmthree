@@ -398,6 +398,8 @@ export const ANNETTE_ASK = [
 export const ANNETTE_PRAISE = ['annette_good1', 'annette_good2', 'annette_good3'] as const;
 /** What she says over the word book. */
 export const BOOK_LINES = {
+  /** Ends where the vowel's sound comes in. */
+  vowel: 'annette_round_vowel',
   intro: 'annette_book_intro',
   yes: ['annette_book_yes1', 'annette_book_yes2', 'annette_book_yes3'],
   no: ['annette_book_no1', 'annette_book_no2'],
@@ -405,8 +407,8 @@ export const BOOK_LINES = {
   hint: 'annette_book_hint',
   done: 'annette_book_sticker',
 } as const;
-/** What she says between one vowel and the next; the last one ends where the vowel's sound comes in. */
-export const ROUND_LINES = { all: 'annette_round_all', later: 'annette_round_later', vowel: 'annette_round_vowel' } as const;
+/** What she says as a page is closed: every word found, or some left for later. */
+export const ROUND_LINES = { all: 'annette_round_all', later: 'annette_round_later' } as const;
 export const BOOK_VOICE: readonly string[] = [...Object.values(BOOK_LINES).flat(), ...Object.values(ROUND_LINES)];
 const VOICE = [...ANNETTE_ASK, ...ANNETTE_PRAISE, ...BOOK_VOICE, 'wrong_chime'];
 

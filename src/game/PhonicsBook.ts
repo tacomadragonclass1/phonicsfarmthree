@@ -10,6 +10,9 @@ export const freshPages = (rounds: readonly LetterRound[]): PageRecord[] =>
 
 export const isComplete = (page: PageRecord): boolean => page.made.length === page.round.words.length;
 
+/** Quiet between naming the vowel and saying what to do. */
+const BREATH = 0.7;
+
 /** The sticker page is at the front; the vowels follow it from 1. */
 export const STICKERS = 0;
 
@@ -18,7 +21,7 @@ export interface PhonicsBookOptions {
   /** The page it falls open at. */
   at: number;
   sound: SoundPlayer;
-  lines: BookLines;
+  lines: BookLines & { vowel: string };
   /** Something on the page changed: draw it again. */
   onChange: () => void;
   /** Another page is showing. `by` is the way it was turned. */
@@ -39,6 +42,8 @@ export class PhonicsBook {
   words: WordBook | null = null;
   cursor: BookItem = 'close';
   private closed = false;
+  /** Quiet left before she says what to do, or null once she has or he needs no telling. */
+  private breath: number | null = null;
 
   constructor(private readonly options: PhonicsBookOptions) {
     this.page = options.at;
@@ -67,9 +72,12 @@ export class PhonicsBook {
     return [...(this.page > 0 ? ['back' as const] : []), ...letters, ...(this.page < this.pages.length ? ['next' as const] : []), 'close'];
   }
 
-  /** She says what to do with a page that has words left to find. */
+  /** The letters are found: she names the vowel this page is built around, then says what to do. */
   begin(): void {
-    if (this.words) this.options.sound.playSequence([this.options.lines.intro]);
+    const { record, options } = this;
+    if (!this.words || !record) return;
+    options.sound.playSequence([options.lines.vowel, vowelOf(record.round)]);
+    this.breath = BREATH;
   }
 
   turn(by: number): void {
@@ -127,10 +135,24 @@ export class PhonicsBook {
   }
 
   step(dt: number): void {
+    this.explain(dt);
     this.words?.step(dt);
   }
 
+  private explain(dt: number): void {
+    if (this.breath === null) return;
+    // Already moving letters: he knows what to do.
+    if (this.words?.boxes.some((box) => box !== null)) this.breath = null;
+    else if (!this.options.sound.busy) {
+      this.breath -= dt;
+      if (this.breath > 0) return;
+      this.breath = null;
+      this.options.sound.playSequence([this.options.lines.intro]);
+    }
+  }
+
   private show(page: number, by: number): void {
+    this.breath = null;
     this.words?.dispose();
     this.words = null;
     this.page = page;

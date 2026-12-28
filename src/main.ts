@@ -16,7 +16,7 @@ import { LookoutWatch } from './camera/LookoutWatch';
 import { boxOnScreen, overlaps, type ScreenRect } from './camera/onScreen';
 import { BOOK_VIEW, CHOOSE_VIEW, CLOSE_UP, LETTER_HOLD, SLIDE_VIEW, TALK, WALKING_VIEW } from './camera/views';
 import { CarryRules } from './game/CarryRules';
-import { roundLetters, roundWords, vowelOf, wordKey, type LetterRound } from './game/letterRounds';
+import { roundLetters, roundWords, wordKey, type LetterRound } from './game/letterRounds';
 import { deal, LetterHunt } from './game/LetterHunt';
 import { freshPages, isComplete, PhonicsBook, STICKERS } from './game/PhonicsBook';
 import { Script } from './game/Script';
@@ -61,11 +61,10 @@ const STEP_REST = 0.3;
 /** The bubble floats this far above Annette's feet. */
 const BUBBLE_HEIGHT = 2.35;
 
-/** Quiet after she speaks of the last page, before the next vowel; and after the vowel, before she asks for a letter. */
+/** Quiet after she speaks of the last page, before she asks for the next letter. */
 const PAGE_PAUSE = 1.6;
-const VOWEL_PAUSE = 0.9;
 
-/** Where the game is: a vowel is told, its letters hunted, its page filled; after the last vowel, the gate. */
+/** Where the game is: a vowel's letters are hunted, its page filled, the page told of; after the last vowel, the gate. */
 type Chapter = 'waiting' | 'telling' | 'hunting' | 'praise' | 'book' | 'gate' | 'leading' | 'mist';
 
 const copyVec = (from: Vec3, to: Vec3): void => {
@@ -338,7 +337,7 @@ async function boot(): Promise<void> {
       });
     }
 
-    /** The book is shut: a word about the page, a breath, then the next vowel, or the gate after the last. */
+    /** The book is shut: a word about the page, a breath, then the next letters to find, or the gate after the last. */
     function endRound(complete: boolean): void {
       const about = complete ? ROUND_LINES.all : ROUND_LINES.later;
       const last = round + 1 >= pages.length;
@@ -354,16 +353,7 @@ async function boot(): Promise<void> {
       hud.clearMedals();
       hunt?.reset();
       setOutRound();
-      tellVowel();
-    }
-
-    /** She names the vowel this round is built around, then asks for the first letter. */
-    function tellVowel(): void {
-      chapter = 'telling';
-      script = new Script(() => !sequencer.busy, [
-        { run: () => sequencer.playSequence([ROUND_LINES.vowel, vowelOf(roundNow())]), pause: VOWEL_PAUSE },
-        { run: () => { chapter = 'hunting'; hunt?.begin(); }, pause: 0 },
-      ]);
+      beginHunt();
     }
 
     /** One step for each push of a stick or key: -1, 1, or 0 for none. */
@@ -447,11 +437,12 @@ async function boot(): Promise<void> {
         chapter = 'praise';
         return;
       }
-      if (pages.length > 0) tellVowel();
-      else {
-        chapter = 'hunting';
-        hunt?.begin();
-      }
+      beginHunt();
+    }
+
+    function beginHunt(): void {
+      chapter = 'hunting';
+      hunt?.begin();
     }
 
     const prev: Vec3 = { ...player.body.position };
