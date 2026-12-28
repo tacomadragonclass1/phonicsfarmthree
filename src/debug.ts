@@ -78,7 +78,8 @@ export interface DebugHook {
     /** Which child is played, and which stands in front while choosing. */
     kid: number;
     choosing: number | null;
-    book: { boxes: (string | null)[]; made: string[]; hint: string } | null;
+    round: number;
+    book: { page: number; cursor: string; pending: boolean; stickers: number; boxes: (string | null)[]; made: string[]; hint: string } | null;
     frames: number;
     /** What the last frame cost to draw. */
     tufts: number;

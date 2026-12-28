@@ -19,8 +19,9 @@ export interface Placement {
   floor?: readonly [number, number];
 }
 
-/** `raised`: it stands on a stone, so that no grass hides its foot. */
-export interface LetterSpot { letter: string; model: ModelId; x: number; z: number; raised?: boolean }
+/** `raised`: a letter here stands on a stone, so that no grass hides its foot. */
+export interface HidingPlace { x: number; z: number; raised?: boolean }
+export interface LetterSpot extends HidingPlace { letter: string; model: ModelId }
 
 /** A place where the camera tips up to show the view, for as long as Chuck is inside it, or for `seconds`. */
 export interface Lookout {
@@ -63,6 +64,10 @@ export interface ScenePlan {
   letters: readonly LetterSpot[];
   /** The letters and words of each hunt in turn; the first must match `letters`. */
   rounds?: readonly LetterRound[];
+  /** Where the letters of the second round hide, then the third's, and so on: no place is used twice. */
+  laterPlaces?: readonly (readonly HidingPlace[])[];
+  /** Where he opens his book by himself. */
+  board?: { x: number; z: number; yaw: number };
   /** Chuck is kept inside this. */
   bounds: { west: number; east: number; north: number; south: number };
   /** Grass rings are measured from the origin unless the plan covers a wide area evenly. */
@@ -97,6 +102,7 @@ export function modelsOf(plan: ScenePlan): ModelId[] {
   for (const round of plan.rounds ?? []) for (const letter of round.letters) ids.add(BLOCK_MODELS[letter]);
   if (plan.letters.some((at) => at.raised)) ids.add('plinth');
   if (plan.annette) ids.add('annette').add('bubble').add('turntable');
+  if (plan.board) ids.add('communityBoard');
   if (plan.gate) ids.add('gateDoors');
   if (plan.distantTrees.length) ids.add('tree');
   for (const id of [plan.dressing, plan.water, plan.house?.model]) if (id) ids.add(id);

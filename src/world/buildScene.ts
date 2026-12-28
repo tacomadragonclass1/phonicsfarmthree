@@ -18,7 +18,7 @@ import type { DayCycle } from './DayCycle';
 import { GateDoors } from './GateDoors';
 import { createFireflies } from './Fireflies';
 import { buildRug, EVEN_RUG, RUG_RINGS, scatterTufts } from './GrassRug';
-import type { LetterSpot, OpenHouse, ScenePlan } from './scenePlan';
+import type { HidingPlace, LetterSpot, OpenHouse, ScenePlan } from './scenePlan';
 
 const DEG = Math.PI / 180;
 const BLOCK_HALF = 0.4;
@@ -51,7 +51,9 @@ export interface BuiltScene {
   /** Takes a found letter out of the world. */
   takeAway(id: string): void;
   /** Sets out these letters, each at the place given for it, and puts all others away. */
-  setOut(letters: readonly string[], places: readonly Vec3[]): void;
+  setOut(letters: readonly string[], places: readonly HidingPlace[]): void;
+  /** The foot of the community board. */
+  board: Vec3 | null;
   tuftCount: number;
   /** Lights the place as the cycle says. */
   setSky(cycle: DayCycle, time: number, chuck: Vec3): void;
@@ -182,7 +184,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     return Math.abs(dx * c - dz * s) < p.floor[0] && Math.abs(dx * s + dz * c) < p.floor[1];
   });
   const covered = (x: number, z: number, y: number): boolean => y < waterLine + 0.12 || inCottage(x, z)
-    || plan.letters.some((at) => Math.hypot(x - at.x, z - at.z - LETTER_CLEARING_AHEAD) < LETTER_CLEARING)
+    || [...plan.letters, ...(plan.laterPlaces ?? []).flat()].some((at) => Math.hypot(x - at.x, z - at.z - LETTER_CLEARING_AHEAD) < LETTER_CLEARING)
     || (plan.bare?.some((strip) => toStrip(x, z, strip.from, strip.to) < strip.width / 2 + 0.3) ?? false)
     || (house !== undefined && Math.abs(x - house.x) < house.halfWidth + 0.35 && Math.abs(z - house.z) < house.halfDepth + 0.35);
   const tufts = scatterTufts(grass.geometry, covered, plan.evenGrass ? EVEN_RUG : RUG_RINGS);
@@ -310,18 +312,30 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
 
   const later = [...new Set((plan.rounds ?? []).flatMap((r) => r.letters))].filter((letter) => !plan.letters.some((at) => at.letter === letter))
     .map((letter) => ({ letter, model: BLOCK_MODELS[letter], x: plan.letters[0].x, z: plan.letters[0].z }));
+  /** Where a letter's own foot is at a hiding place. */
+  const standAt = ({ x, z, raised }: HidingPlace): Vec3 => ({ x, y: groundY(x, z) + (raised ? PLINTH_HEIGHT : 0.03), z });
+  // One stone for each letter of a round. They move with the letters: an empty one would give a place away.
+  const stones = (plan.letters.some((at) => at.raised) ? plan.letters : []).map((_, i) => {
+    const model = library.instantiate('plinth');
+    applyGouache(model);
+    scene.add(model);
+    const id = `plinth ${i}`;
+    const solid = staticFromSpec(id, MODELS.plinth.collider, model, Layer.World, false);
+    if (solid) physics.addStatic(solid);
+    return { id, model };
+  });
+  const setStones = (places: readonly HidingPlace[]): void => stones.forEach(({ id, model }, i) => {
+    const place = places[i];
+    model.visible = place?.raised ?? false;
+    physics.setEnabled(id, model.visible);
+    if (!model.visible) return;
+    const y = groundY(place.x, place.z);
+    model.position.set(place.x, y, place.z);
+    physics.setPosition(id, { x: place.x, y: y + MODELS.plinth.collider.offset[1], z: place.z });
+  });
   const blocks = [...plan.letters, ...later].map((at: LetterSpot) => {
-    const ground = groundY(at.x, at.z);
-    if (at.raised) {
-      const stone = library.instantiate('plinth');
-      applyGouache(stone);
-      stone.position.set(at.x, ground, at.z);
-      scene.add(stone);
-      const solid = staticFromSpec(`plinth ${at.x},${at.z}`, MODELS.plinth.collider, stone, Layer.World, false);
-      if (solid) physics.addStatic(solid);
-    }
     const state: BlockState = {
-      id: `block-${at.letter}`, letter: at.letter, position: { x: at.x, y: ground + (at.raised ? PLINTH_HEIGHT : 0.03), z: at.z },
+      id: `block-${at.letter}`, letter: at.letter, position: standAt(at),
       carried: false, pedestalId: null, silentDrops: false,
     };
     // No rim light on a block: on a face seen at an angle it would fade the letter.
@@ -357,6 +371,19 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     annette = { view: her, bubble };
   }
 
+  let board: BuiltScene['board'] = null;
+  if (plan.board) {
+    const { x, z, yaw } = plan.board;
+    const model = library.instantiate('communityBoard');
+    applyGouache(model);
+    board = { x, y: groundY(x, z), z };
+    model.position.set(x, board.y, z);
+    model.rotation.y = yaw * DEG;
+    scene.add(model);
+    const solid = staticFromSpec('board', MODELS.communityBoard.collider, model, Layer.World, false);
+    if (solid) physics.addStatic(solid);
+  }
+
   let gate: GateDoors | null = null;
   if (plan.gate) {
     const model = library.instantiate('gateDoors');
@@ -377,19 +404,23 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     block.view.root.visible = false;
     physics.setEnabled(id, false);
   };
-  const setOut = (letters: readonly string[], places: readonly Vec3[]): void => blocks.forEach(({ state, view: blockView }) => {
-    const i = letters.indexOf(state.letter);
-    if (i < 0) {
-      takeAway(state.id);
-      return;
-    }
-    state.position = { ...places[i] };
-    state.carried = false;
-    blockView.attachTo(null);
-    blockView.root.visible = true;
-    physics.setPosition(state.id, blockColliderCentre(state.position));
-    physics.setEnabled(state.id, true);
-  });
+  const setOut = (letters: readonly string[], places: readonly HidingPlace[]): void => {
+    setStones(places);
+    blocks.forEach(({ state, view: blockView }) => {
+      const i = letters.indexOf(state.letter);
+      if (i < 0) {
+        takeAway(state.id);
+        return;
+      }
+      state.position = standAt(places[i]);
+      state.carried = false;
+      blockView.attachTo(null);
+      blockView.root.visible = true;
+      physics.setPosition(state.id, blockColliderCentre(state.position));
+      physics.setEnabled(state.id, true);
+    });
+  };
+  setStones(plan.letters);
 
   for (const { letter } of later) takeAway(`block-${letter}`);
 
@@ -399,7 +430,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   if (flies) scene.add(flies.points);
 
   return {
-    annette, gate, takeAway, setOut,
+    annette, board, gate, takeAway, setOut,
     setSky: (cycle, time, chuckAt) => {
       const { look } = cycle;
       NIGHT.uNight.value = look.night;

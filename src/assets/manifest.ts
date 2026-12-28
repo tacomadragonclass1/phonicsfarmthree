@@ -341,6 +341,13 @@ export const MODELS = {
     blocksCamera: false,
     castsShadow: true,
   },
+  communityBoard: {
+    url: 'assets/models/community_board.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [1.3, 1.2, 0.25], offset: [0, 1.2, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
   annette: {
     url: 'assets/models/annette.glb',
     clips: ['idle', 'walk'],
@@ -396,9 +403,11 @@ export const BOOK_LINES = {
   no: ['annette_book_no1', 'annette_book_no2'],
   again: 'annette_book_again',
   hint: 'annette_book_hint',
-  done: 'annette_book_done',
+  done: 'annette_book_sticker',
 } as const;
-export const BOOK_VOICE: readonly string[] = Object.values(BOOK_LINES).flat();
+/** What she says between one vowel and the next; the last one ends where the vowel's sound comes in. */
+export const ROUND_LINES = { all: 'annette_round_all', later: 'annette_round_later', vowel: 'annette_round_vowel' } as const;
+export const BOOK_VOICE: readonly string[] = [...Object.values(BOOK_LINES).flat(), ...Object.values(ROUND_LINES)];
 const VOICE = [...ANNETTE_ASK, ...ANNETTE_PRAISE, ...BOOK_VOICE, 'wrong_chime'];
 
 function buildSounds(): Record<string, AudioEntry> {

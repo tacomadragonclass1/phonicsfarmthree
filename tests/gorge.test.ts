@@ -55,9 +55,20 @@ describe('the gorge plan', () => {
     }
   });
 
+  it('hides each round\'s letters in places of its own, clear of anything solid and of each other', () => {
+    const rounds = [GORGE.letters, ...(GORGE.laterPlaces ?? [])];
+    expect(rounds).toHaveLength(GORGE.rounds?.length ?? 0);
+    rounds.forEach((places, i) => expect(places).toHaveLength(GORGE.rounds?.[i].letters.length ?? 0));
+    const all = rounds.flat();
+    all.forEach((a, i) => {
+      for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z), `${a.x},${a.z} and ${b.x},${b.z}`).toBeGreaterThan(2.5);
+      for (const p of solid) expect(Math.hypot(p.x - a.x, p.z - a.z), `${a.x},${a.z} and ${p.id}`).toBeGreaterThan(reach(p.model) * (p.scale ?? 1) + 0.6);
+    });
+  });
+
   it('loads what it uses and nothing from the test scene', () => {
     const ids = modelsOf(GORGE);
-    expect(ids).toEqual(expect.arrayContaining(['chuck', 'gorgeLand', 'gorgeRocks', 'gorgeWater', 'hut', 'windmill', 'shrub', 'blockP', 'blockE']));
+    expect(ids).toEqual(expect.arrayContaining(['chuck', 'gorgeLand', 'gorgeRocks', 'gorgeWater', 'hut', 'windmill', 'shrub', 'blockP', 'blockE', 'communityBoard']));
     expect(ids).not.toContain('ground');
     expect(ids).not.toContain('dressing');
   });

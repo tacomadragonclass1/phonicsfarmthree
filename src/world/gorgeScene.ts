@@ -76,6 +76,18 @@ export const GORGE: ScenePlan = {
     { letter: 'a', model: 'blockA', x: 5.9, z: 20.0, raised: true },
   ],
   rounds: LETTER_ROUNDS,
+  // Each round goes somewhere high, somewhere over the river and somewhere near home.
+  laterPlaces: [
+    // By the windmill, behind the white house, on the far bank, at the back of the copse.
+    [{ x: -10.3, z: -13, raised: true }, { x: -10.8, z: 3.9, raised: true }, { x: 7, z: 0.3, raised: true }, { x: 16.6, z: 19, raised: true }],
+    // By the blossom on Cottage Rock, by the river bank, under the slide, below the round house.
+    [{ x: 6.9, z: -13.4, raised: true }, { x: -2, z: 22.4, raised: true }, { x: 15.2, z: -1.8, raised: true }, { x: 12.7, z: 17.3, raised: true }],
+    // On the brow of Mill Rock, by the blossom over the river, in the far corner, beside the slide's foot.
+    [{ x: -10.6, z: -8, raised: true }, { x: 0.9, z: 9.4, raised: true }, { x: 20.9, z: 21.8, raised: true }, { x: 14.4, z: 3.2, raised: true }],
+    // On the brow of Cottage Rock, below the tea house, by the bamboo, between the bushes on the way to the gate.
+    [{ x: 9.4, z: -8.5, raised: true }, { x: -16.2, z: 21.8, raised: true }, { x: -1, z: 0.6, raised: true }, { x: 18.8, z: 1.4, raised: true }],
+  ],
+  board: { x: -5.2, z: 17.6, yaw: -22 },
   // Beside the path and clear of it: Chuck starts next to her.
   annette: [[-9.4, 16.4], [-7.8, 15.4], [-7.2, 12.5], [-4.2, 8.6], [0.6, 6.2], [4.6, 6.1], [8.6, 6.0], [13, 7.4], [18.4, 4.2], [21.6, -0.7]].map(([x, z]) => ({ x, z })),
   gate: { x: gorge.gate.x, z: gorge.gate.z, shot: { eye: [gorge.gate.x, 3.0, 6.2], at: [gorge.gate.x, 1.7, gorge.gate.z] } },

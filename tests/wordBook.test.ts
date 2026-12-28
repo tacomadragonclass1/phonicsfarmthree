@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ClipBackend } from '../src/audio/PhonemeSequencer';
 import { PhonemeSequencer } from '../src/audio/PhonemeSequencer';
-import { isVowel, LETTER_ROUNDS } from '../src/game/letterRounds';
+import { isVowel, LETTER_ROUNDS, vowelOf } from '../src/game/letterRounds';
 import { WordBook } from '../src/game/WordBook';
+import { stickerName } from '../src/ui/stickers';
 import { GORGE } from '../src/world/gorgeScene';
 
 const lines = { intro: 'intro', yes: ['yes'], no: ['no'], again: 'again', hint: 'hint', done: 'done' };
@@ -79,24 +80,15 @@ describe('WordBook', () => {
     expect(b.book.made).toEqual(['tap']);
   });
 
-  it('may be left after two words, and closes itself once when all are found', () => {
+  it('says so once when every word is found', () => {
     const b = open();
-    b.book.leave();
-    expect(b.done()).toBe(0);
     for (const word of LETTER_ROUNDS[0].words) {
+      expect(b.done()).toBe(0);
       b.spell(word);
       b.quiet();
     }
     expect(b.played.at(-1)).toBe('done');
     expect(b.done()).toBe(1);
-
-    const early = open();
-    for (const word of ['map', 'mat']) {
-      early.spell(word);
-      early.quiet();
-    }
-    early.book.leave();
-    expect(early.done()).toBe(1);
   });
 
   it('shows a letter more of a missing word each time he is stuck', () => {
@@ -110,6 +102,11 @@ describe('WordBook', () => {
 });
 
 describe('letter rounds', () => {
+  it('gives every vowel one round, and one sticker whose name begins with it', () => {
+    expect(LETTER_ROUNDS.map(vowelOf)).toEqual(['a', 'i', 'o', 'u', 'e']);
+    for (const round of LETTER_ROUNDS) expect(stickerName(vowelOf(round))[0]).toBe(vowelOf(round));
+  });
+
   it.each(LETTER_ROUNDS.map((r) => [r.letters.join(''), r] as const))('%s: one vowel, and only words its letters can make', (_, { letters, words }) => {
     expect(letters.filter(isVowel)).toHaveLength(1);
     expect(words.length).toBeGreaterThanOrEqual(4);

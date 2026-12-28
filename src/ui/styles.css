@@ -257,7 +257,7 @@ canvas {
   pointer-events: none;
 }
 
-/* Annette's word book: found words on the page above, boxes and letters on the desk below. */
+/* The child's book: a page above, and the desk below it when there is something to do. */
 .word-book {
   --tile: min(12.5vh, 7.6vw);
   position: fixed;
@@ -304,18 +304,8 @@ canvas {
   box-shadow: 0 0.6vh 0 #e3cfa8, 0 1.1vh 0 #fff3dc, 0 1.6vh 0 #d8c094;
 }
 
-.book-ribbon {
-  position: absolute;
-  top: -1vh;
-  right: 4vh;
-  width: 3.6vh;
-  height: 9vh;
-  background: #3f9a78;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
-}
-
 .book-title {
-  margin: 0 0 1vh;
+  margin: 0;
   font-size: 4.4vh;
   font-weight: 600;
   line-height: 1.1;
@@ -329,6 +319,7 @@ canvas {
   grid-template-columns: 1fr 1fr;
   grid-auto-rows: 1fr;
   gap: 1vh 4vh;
+  margin: 0 3vh 0 2vh;
 }
 
 .book-line {
@@ -455,38 +446,243 @@ canvas {
   background: #ffe9a0;
 }
 
-/* Enough words made: he may go on, or stay for the rest. */
-.book-onward {
+/* Round the book: a page back, a page on, and the way out. */
+.book-button {
   position: absolute;
-  left: -5.5vh;
-  bottom: 4vh;
-  width: 11vh;
-  height: 11vh;
+  z-index: 4;
+  width: 10vh;
+  height: 10vh;
   padding: 0;
   border: 0.7vh solid #fff3dc;
   border-radius: 50%;
-  background: #4caf50;
-  box-shadow: 0 1vh 2.4vh rgba(42, 33, 28, 0.35);
+  background: #3f8f8c;
+  box-shadow: 0 0.8vh 2vh rgba(42, 33, 28, 0.35);
   display: none;
   place-items: center;
   cursor: pointer;
 }
 
-.book-onward.is-shown {
+.book-button.is-shown {
   display: grid;
 }
 
-.book-onward::before {
+.book-button.is-back {
+  left: -5.4vh;
+  top: 24vh;
+}
+
+.book-button.is-next {
+  right: -2.4vh;
+  top: 24vh;
+}
+
+.book-button.is-close {
+  right: -1.6vh;
+  top: -1.6vh;
+  background: #d8483a;
+}
+
+.book-button::before {
   content: '';
-  width: 48%;
-  height: 48%;
-  margin-left: 8%;
+  width: 46%;
+  height: 46%;
   background: #fff6e0;
-  clip-path: polygon(0% 0%, 100% 50%, 0% 100%);
+  clip-path: polygon(12% 0, 92% 50%, 12% 100%);
+}
+
+.book-button.is-back::before {
+  clip-path: polygon(88% 0, 8% 50%, 88% 100%);
+}
+
+.book-button.is-close::before {
+  clip-path: polygon(18% 0, 50% 32%, 82% 0, 100% 18%, 68% 50%, 100% 82%, 82% 100%, 50% 68%, 18% 100%, 0 82%, 32% 50%, 0 18%);
+}
+
+.book-button.is-chosen {
+  outline: 0.6vh solid #ffd052;
+}
+
+.book-button.is-ready {
+  animation: book-ready 1.3s ease-in-out infinite;
+}
+
+@keyframes book-ready {
+  50% { transform: scale(1.14); }
+}
+
+.book-page.is-turned-on {
+  transform-origin: left;
+  animation: page-turned 0.45s ease-out;
+}
+
+.book-page.is-turned-back {
+  transform-origin: right;
+  animation: page-turned 0.45s ease-out;
+}
+
+@keyframes page-turned {
+  from { transform: scaleX(0.05); filter: brightness(0.8); }
+}
+
+/* A vowel he has not hunted yet. */
+.book-page.is-blank > * {
+  opacity: 0.38;
+}
+
+.book-head {
+  display: flex;
+  align-items: center;
+  gap: 2vh;
+  min-height: 8vh;
+}
+
+.book-vowel {
+  width: 6.4vh;
+  height: 6.4vh;
+  display: grid;
+  place-items: center;
+  padding-bottom: 0.6vh;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #c8342c;
+  color: #fff8e6;
+  font-size: 4.8vh;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.book-badge {
+  width: 11vh;
+  height: 11vh;
+  margin: -1vh 0 -2vh auto;
+  transform: rotate(8deg);
+}
+
+/* The sticker page: three places over two, each with its vowel and a dot for every word. */
+.sticker-sheet {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: space-evenly;
+  gap: 1vh 2vh;
+}
+
+.sticker-cell {
+  width: 30%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1vh;
+}
+
+.sticker-spot {
+  width: min(19vh, 11.5vw);
+  height: min(19vh, 11.5vw);
+  box-sizing: border-box;
+  padding: 1vh;
+  border: 0.5vh dashed #d9c49a;
+  border-radius: 3vh;
+}
+
+.sticker-spot svg {
+  opacity: 0.16;
+  filter: grayscale(1);
+}
+
+.sticker-spot.is-stuck {
+  border-color: transparent;
+}
+
+.sticker-spot.is-stuck svg {
+  opacity: 1;
+  filter: drop-shadow(0 0.5vh 0.5vh rgba(80, 50, 20, 0.35));
+  transform: rotate(-6deg) scale(1.08);
+}
+
+.sticker-cell:nth-child(even) .is-stuck svg {
+  transform: rotate(7deg) scale(1.08);
+}
+
+.sticker-spot.is-wanted {
+  border-color: #ffb52e;
+  background: #fff0bf;
+  animation: book-ready 1.3s ease-in-out infinite;
+}
+
+.sticker-spot.is-over {
+  border-style: solid;
+}
+
+.sticker-sheet svg,
+.sticker-new svg,
+.book-badge svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.sticker-count {
+  display: flex;
+  align-items: center;
+  gap: 0.8vh;
+}
+
+.sticker-count .book-vowel {
+  width: 4.4vh;
+  height: 4.4vh;
+  font-size: 3.4vh;
+}
+
+.sticker-dot {
+  width: 1.7vh;
+  height: 1.7vh;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 0.35vh solid #d9c49a;
+}
+
+.sticker-dot.is-made {
+  border-color: #3f9a78;
+  background: #3f9a78;
+}
+
+.sticker-tray {
+  display: grid;
+  place-items: center;
+}
+
+.sticker-new {
+  width: min(21vh, 13vw);
+  height: min(21vh, 13vw);
+  touch-action: none;
+  cursor: grab;
+  filter: drop-shadow(0 1vh 1vh rgba(20, 40, 40, 0.4));
+}
+
+.sticker-new:not(.is-dragged) svg {
+  animation: sticker-waits 1.5s ease-in-out infinite;
+}
+
+.sticker-new.is-dragged {
+  position: relative;
+  z-index: 5;
+  cursor: grabbing;
+}
+
+@keyframes sticker-waits {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg) scale(1.07); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .word-book,
+  .book-page,
+  .book-button,
+  .sticker-spot,
+  .sticker-new svg,
   .book-line.is-made {
     transition: none;
     animation: none;

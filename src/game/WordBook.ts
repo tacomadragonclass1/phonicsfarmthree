@@ -5,8 +5,6 @@ import { isVowel, wordKey, type LetterRound } from './letterRounds';
 const IDLE_HELP = 22;
 const STUCK_HELP = 7;
 const MISSES_STUCK = 2;
-/** Words after which he may go on without the rest. */
-const ENOUGH = 2;
 const BOXES = 3;
 
 export interface BookLines {
@@ -20,6 +18,8 @@ export interface BookLines {
 
 export interface WordBookOptions {
   round: LetterRound;
+  /** Words already on the page; new ones are added to this very list. */
+  made?: string[];
   sound: SoundPlayer;
   lines: BookLines;
   /** Something on the page changed: draw it again. */
@@ -27,7 +27,7 @@ export interface WordBookOptions {
   /** A new word has just been written on the page. */
   onMade?: (word: string) => void;
   onMiss?: () => void;
-  /** Every word is found, or he chose to go on. */
+  /** Every word is found. */
   onDone: () => void;
   random?: () => number;
 }
@@ -36,15 +36,13 @@ export interface WordBookOptions {
 interface Reading { word: string; kind: 'made' | 'again' | 'no'; commitKey: string; heard: number }
 
 /**
- * The page where letters become words: three boxes, consonant vowel consonant.
+ * A page where letters become words: three boxes, consonant vowel consonant.
  * When the third is filled each letter sounds in turn, then the word. No drawing here.
  */
 export class WordBook {
   /** Which letter is in each box. */
   readonly boxes: (string | null)[] = [null, null, null];
-  readonly made: string[] = [];
-  /** The letter the keys or the pad would move. */
-  cursor = 0;
+  readonly made: string[];
   /** First letters of a word not yet found, shown faintly in the boxes. */
   hint = '';
   private reading: Reading | null = null;
@@ -56,6 +54,7 @@ export class WordBook {
 
   constructor(private readonly options: WordBookOptions) {
     const { sound } = options;
+    this.made = options.made ?? [];
     this.off = [
       sound.on('letterStarted', (key) => this.onStarted(key)),
       sound.on('sequenceFinished', () => this.settle()),
@@ -76,10 +75,6 @@ export class WordBook {
     return this.reading && this.reading.heard > 0 ? this.reading.heard - 1 : null;
   }
 
-  get canLeave(): boolean {
-    return this.made.length >= ENOUGH && !this.reading;
-  }
-
   open(): void {
     this.options.sound.playSequence([this.options.lines.intro]);
   }
@@ -97,7 +92,6 @@ export class WordBook {
     if (from >= 0) this.boxes[from] = this.boxes[box];
     this.boxes[box] = letter;
     this.idle = 0;
-    this.cursor = this.letters.indexOf(letter);
     if (this.boxes.every((b) => b !== null)) this.read();
     else this.options.sound.playSequence([letter]);
     this.options.onChange();
@@ -123,25 +117,9 @@ export class WordBook {
     this.place(letter, free ?? fitting[fitting.length - 1]);
   }
 
-  moveCursor(by: number): void {
-    const n = this.letters.length;
-    this.cursor = (this.cursor + by + n) % n;
-    this.idle = 0;
-    this.options.onChange();
-  }
-
-  press(): void {
-    this.tap(this.letters[this.cursor]);
-  }
-
   /** Hear a word on the page again. */
   hear(word: string): void {
     if (!this.reading && !this.closed && this.made.includes(word)) this.options.sound.playSequence([wordKey(word)]);
-  }
-
-  /** He has had enough: on to the gate. */
-  leave(): void {
-    if (this.canLeave) this.close();
   }
 
   step(dt: number): void {

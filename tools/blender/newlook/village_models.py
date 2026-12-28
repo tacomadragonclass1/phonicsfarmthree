@@ -281,4 +281,36 @@ def lantern_strings():
     save('lantern_strings')
 
 
-BUILDERS = {'tea_house': tea_house, 'white_house': white_house, 'stilt_house': stilt_house, 'round_house': round_house, 'lotus': lotus, 'lantern_strings': lantern_strings}
+def community_board():
+    """The village notice board under its own little roof, a big open book painted at its head and papers pinned below."""
+    m = g.reset()
+    rng = g.seeded(71)
+    p = Part()
+    for s in (-1, 1):
+        p.join(g.lathe([(0.24, 0), (0.20, 0.2), (0.14, 0.26)], 8, [c.STONE, c.STONE.edge()]), T((s * 1.18, 0, 0)))
+        p.join(g.tube((s * 1.18, 0, 0.1), (s * 1.18, 0, 2.45), 0.095, 0.08, c.RED, 7))
+    p.join(g.box((2.3, 0.12, 1.5), c.TIMBER_DARK, 0.03), T((0, 0, 0.62)))
+    p.join(g.box((2.08, 0.06, 1.28), c.HONEY, 0.01), T((0, -0.06, 0.73)))
+    # The book: two cream pages, a red vowel-coloured cover peeping out below.
+    p.join(prism([(-0.62, 0.0), (0.62, 0.0), (0.62, 0.66), (0, 0.58), (-0.62, 0.66)], -0.125, -0.09, c.VOWEL, 0.01), T((0, 0, 1.12)))
+    for s in (-1, 1):
+        page = [(0.0, 0.05), (0.56, 0.08), (0.56, 0.68), (0.0, 0.60)]
+        page = page if s > 0 else [(-x, z) for x, z in reversed(page)]
+        p.join(prism(page, -0.17, -0.12, c.CREAM, 0.01), T((0, 0, 1.12)))
+        for i, tone in enumerate((c.VOWEL, c.DOOR, c.BLUE)):
+            p.join(g.box((0.34, 0.02, 0.05), tone, 0), T((s * 0.29, -0.175, 1.27 + 0.14 * i)))
+    # Papers and a star sticker, each held by a round pin.
+    notes = [(-0.80, 0.80, 0.30, 0.34, c.FLOWER_PINK, 5), (-0.36, 0.77, 0.34, 0.26, c.CREAM, -4), (0.32, 0.79, 0.30, 0.27, c.GLASS, 6),
+             (0.80, 0.82, 0.30, 0.36, c.STRAW, -5), (-0.83, 1.42, 0.26, 0.32, c.BAMBOO, -7), (0.84, 1.44, 0.26, 0.30, c.BOOT, 7)]
+    for x, z, w, h, tone, tilt in notes:
+        turn = T((x, -0.10, z)) @ rot('Y', tilt)
+        p.join(g.box((w, 0.02, h), tone, 0), turn)
+        p.join(g.ball(0.035, c.RED if tone is not c.FLOWER_PINK else c.BLUE, 6, 4), turn @ T((0, -0.03, h - 0.04)))
+    p.join(tiled_roof(1.62, 0.62, 0.46, 0.2, 3, rng, c.TILE, c.TILE_LIGHT), T((0, 0, 2.34)))
+    for s in (-1, 1):
+        p.join(paper_lantern(PAPER_GOLD, 0.5), T((s * 1.38, -0.30, 2.22)))
+    g.to_object('community_board', p, m)
+    save('community_board')
+
+
+BUILDERS = {'community_board': community_board, 'tea_house': tea_house, 'white_house': white_house, 'stilt_house': stilt_house, 'round_house': round_house, 'lotus': lotus, 'lantern_strings': lantern_strings}
