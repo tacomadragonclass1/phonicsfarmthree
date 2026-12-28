@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BlockState, Vec3 } from './core/contracts';
 import { FixedStepLoop } from './core/FixedStepLoop';
-import { damp } from './core/math';
+import { clamp, damp } from './core/math';
 import { AssetLibrary, AssetLoadError } from './assets/AssetLibrary';
 import { ANNETTE_ASK, ANNETTE_PRAISE, BOOK_LINES, BOOK_VOICE, FONT, SOUNDS } from './assets/manifest';
 import { CLEAR_MORNING, configureRenderer } from './assets/look/Daylight';
@@ -12,7 +12,7 @@ import { createGameCamera } from './camera/applyRig';
 import { Cutaway } from './camera/Cutaway';
 import { LookoutWatch } from './camera/LookoutWatch';
 import { boxOnScreen, overlaps, type ScreenRect } from './camera/onScreen';
-import { BOOK_VIEW, CLOSE_UP, LETTER_HOLD, SLIDE_VIEW, TALK, WALKING_VIEW } from './camera/views';
+import { BOOK_VIEW, CHOOSE_VIEW, CLOSE_UP, LETTER_HOLD, SLIDE_VIEW, TALK, WALKING_VIEW } from './camera/views';
 import { CarryRules } from './game/CarryRules';
 import { roundLetters, roundWords, wordKey, type LetterRound } from './game/letterRounds';
 import { deal, LetterHunt } from './game/LetterHunt';
@@ -24,6 +24,7 @@ import { KeyboardSource } from './input/KeyboardSource';
 import { PointerSource } from './input/PointerSource';
 import { PhysicsWorld } from './physics/PhysicsWorld';
 import { Hud, type ElLike } from './ui/Hud';
+import { ChooseView } from './ui/ChooseView';
 import { WordBookView } from './ui/WordBookView';
 import { showFpsCounter } from './ui/FpsCounter';
 import { showPadDebug } from './ui/padDebug';
@@ -31,6 +32,7 @@ import { BLOCK_SIZE, blockColliderCentre, buildScene, groundFromSky } from './wo
 import { GORGE } from './world/gorgeScene';
 import { modelsOf, type Lookout } from './world/scenePlan';
 import { DayCycle, TIMES } from './world/DayCycle';
+import { KidCarousel } from './world/KidCarousel';
 import { SlideRide } from './world/SlideRide';
 import { TEST_SCENE } from './world/testScene';
 import { DebugSource, installDebugHook, letterSeen } from './debug';
@@ -106,7 +108,13 @@ async function boot(): Promise<void> {
     ]);
 
     const world = buildScene({ plan, scene, library, physics });
-    const { player, blocks } = world;
+    const { player, blocks, kids } = world;
+    // `?kid=2` starts with that child in front, or plays as that one when `?noui` skips the choosing.
+    const firstKid = clamp(Math.trunc(Number(params.get('kid') ?? 1)) - 1, 0, kids.length - 1) || 0;
+    player.view = kids[firstKid];
+    let carousel: KidCarousel | null = null;
+    let choice: ChooseView | null = null;
+    let annetteSize = params.has('noui') ? 1 : 0;
     // `?day`, `?dusk`, `?night`, `?dawn` hold the clock there; `?cycle` runs a whole day in a minute.
     const heldTime = (Object.keys(TIMES) as (keyof typeof TIMES)[]).find((name) => params.has(name)) ?? (plan === TEST_SCENE ? 'day' : undefined);
     const cycle = new DayCycle(plan.air ?? CLEAR_MORNING, params.has('cycle') ? 60 : undefined);
@@ -292,14 +300,52 @@ async function boot(): Promise<void> {
       game.open();
     }
 
-    /** Keys and pads work the book too: along the letters, and the button to move one. */
-    function stepBook(moveX: number, action: boolean, dt: number): void {
-      if (!book) return;
+    /** One step for each push of a stick or key: -1, 1, or 0 for none. */
+    function stickStep(moveX: number): number {
       if (Math.abs(moveX) < STEP_REST) stepReady = true;
       else if (stepReady && Math.abs(moveX) > STEP_PUSH) {
         stepReady = false;
-        book.game.moveCursor(Math.sign(moveX));
+        return Math.sign(moveX);
       }
+      return 0;
+    }
+
+    /** The opening: the children in a row, and one of them to be. */
+    function openChoice(): void {
+      carousel = new KidCarousel(kids, (x, z) => groundFromSky(physics, x, z), firstKid);
+      choice = new ChooseView({ ui: ui as HTMLElement, count: kids.length, onTurn: turnChoice, onChoose: choose });
+      choice.show(firstKid);
+      rig.startCloseUp(CHOOSE_VIEW);
+    }
+
+    function turnChoice(by: number): void {
+      if (!carousel) return;
+      carousel.step(by);
+      choice?.show(carousel.index);
+      audio.chime(660);
+    }
+
+    function choose(): void {
+      if (!carousel || !choice) return;
+      choice.close();
+      choice = null;
+      player.view = carousel.choose();
+      player.view.cheer();
+      rig.endCloseUp();
+      beginPlay();
+    }
+
+    function beginPlay(): void {
+      hud.setActionVisible(!params.has('noui'));
+      measureButton();
+      startHunt();
+    }
+
+    /** Keys and pads work the book too: along the letters, and the button to move one. */
+    function stepBook(moveX: number, action: boolean, dt: number): void {
+      if (!book) return;
+      const along = stickStep(moveX);
+      if (along) book.game.moveCursor(along);
       if (action) book.game.press();
       book?.game.step(dt);
     }
@@ -346,7 +392,7 @@ async function boot(): Promise<void> {
 
     function simulate(dt: number): void {
       const s = input.sample();
-      // He stands still behind the play button, while the camera is away, and in the mist.
+      // He stands still while a child is chosen, while the camera is away, and in the mist.
       const free = chapter !== 'waiting' && chapter !== 'book' && chapter !== 'gate' && chapter !== 'mist';
       const dir = free ? screenToWorld(s.moveX, s.moveY, rig.forwardYaw) : { x: 0, z: 0 };
       copyVec(curr, prev);
@@ -364,7 +410,11 @@ async function boot(): Promise<void> {
         else if (showing === 'talk' || showing === 'book') facingYaw = Math.atan2(annetteAt.x - curr.x, annetteAt.z - curr.z);
         rules.step(curr, { x: Math.sin(facingYaw), z: Math.cos(facingYaw) }, s.action && free);
       }
-      stepBook(s.moveX, s.action, dt);
+      if (choice) {
+        const along = stickStep(s.moveX);
+        if (along) turnChoice(along);
+        if (s.action) choose();
+      } else stepBook(s.moveX, s.action, dt);
       hunt?.step(dt, curr);
       stepEnding(dt);
       yawInput = s.cameraYaw;
@@ -379,6 +429,7 @@ async function boot(): Promise<void> {
       if (here === lookout) return;
       lookout = here;
       if (here) {
+        if (here.lookUp) player.view.glanceUp();
         rig.startCloseUp(here.shot);
         showing = 'lookout';
       } else if (showing === 'lookout') rig.endCloseUp();
@@ -401,6 +452,10 @@ async function boot(): Promise<void> {
       view.setMoving(hunt.walking);
       view.update(frameDt);
       annetteAt.copy(view.root.position);
+      // Out of the picture while a child is chosen, or she peers out from behind one.
+      annetteSize = damp(annetteSize, choice ? 0 : 1, 6, frameDt);
+      view.root.visible = annetteSize > 0.02;
+      view.root.scale.setScalar(annetteSize);
       const speaking = showing === 'talk';
       bubble.visible = chapter === 'hunting' && !speaking;
       bubble.position.set(position.x, position.y + BUBBLE_HEIGHT + 0.06 * Math.sin(clock * 2.2), position.z);
@@ -411,10 +466,17 @@ async function boot(): Promise<void> {
 
     const eyeAt = new THREE.Vector3();
     const lookAt = new THREE.Vector3();
+    /** Where the player is drawn, between two physics steps. */
+    const standing = new THREE.Vector3();
 
     function render(alpha: number, frameDt: number): void {
-      player.view.setPose(prev, curr, alpha);
-      player.view.setFacing(facingYaw);
+      standing.set(prev.x, prev.y, prev.z).lerp(eyeAt.set(curr.x, curr.y, curr.z), alpha);
+      if (carousel && !carousel.update(frameDt, standing)) carousel = null;
+      if (!choice) {
+        player.view.root.visible = true;
+        player.view.setPose(prev, curr, alpha);
+        player.view.setFacing(facingYaw);
+      }
       const walking = Math.hypot(player.body.velocity.x, player.body.velocity.z) > 0.3;
       player.view.setMoving(walking);
       closeUpHold -= frameDt;
@@ -433,10 +495,9 @@ async function boot(): Promise<void> {
         showing = null;
         rig.endCloseUp();
       }
-      visitLookouts(frameDt);
-      player.view.setLookingUp(lookout?.lookUp ?? false);
+      if (!choice) visitLookouts(frameDt);
       player.view.setCarrying(rules.carried !== null);
-      player.view.update(frameDt);
+      if (!choice) player.view.update(frameDt);
       for (const b of blocks) b.view.update(frameDt);
       clock += frameDt;
       drawAnnette(frameDt);
@@ -444,7 +505,7 @@ async function boot(): Promise<void> {
       cutaway.update(frameDt);
 
       player.view.carryAnchor.getWorldPosition(carriedAt);
-      const pose = rig.update(player.view.root.position, player.body.velocity, yawInput, frameDt, pitchInput, zoomInput);
+      const pose = rig.update(standing, player.body.velocity, yawInput, frameDt, pitchInput, zoomInput);
       const eye = pose.position;
       const under = groundFromSky(physics, eye.x, eye.z);
       if (eye.y < under + 0.6) eye.y = under + 0.6;
@@ -452,7 +513,7 @@ async function boot(): Promise<void> {
       lookAt.copy(pose.lookAt);
       cutaway.apply(eyeAt, lookAt);
       // Grass, lamplight and shadows are only made where the camera is looking.
-      const seen = cutaway.share > 0.5 ? lookAt : player.view.root.position;
+      const seen = cutaway.share > 0.5 ? lookAt : standing;
       world.update(clock, curr, seen);
       if (!heldTime) cycle.update(frameDt);
       world.setSky(cycle, clock, seen);
@@ -526,6 +587,8 @@ async function boot(): Promise<void> {
         focus: rules.focus?.kind === 'block' ? rules.focus.block.id : null,
         carried: rules.carried?.id ?? null,
         block: nearestBlock()?.state.position ?? null,
+        kid: kids.indexOf(player.view),
+        choosing: carousel && choice ? carousel.index : null,
         hunt: hunt && { wanted: hunt.wanted, x: hunt.annette.position.x, z: hunt.annette.position.z, left: live.length, chapter },
         book: book && { boxes: [...book.game.boxes], made: [...book.game.made], hint: book.game.hint },
         riding: slide?.riding ?? false,
@@ -546,15 +609,9 @@ async function boot(): Promise<void> {
     window.addEventListener('keydown', unlock);
     hud.hideOverlay();
     loop.start();
-    // She speaks first, and a browser stays silent until something is pressed: hence the play button.
-    if (hunt && !params.has('noui')) {
-      const key = new Promise<void>((resolve) => window.addEventListener('keydown', () => resolve(), { once: true }));
-      await Promise.race([hud.waitForStart(), key]);
-      hud.hideOverlay();
-    }
-    hud.setActionVisible(!params.has('noui'));
-    measureButton();
-    startHunt();
+    // She speaks first, and a browser stays silent until something is pressed: choosing a child is that press.
+    if (hunt && !params.has('noui')) openChoice();
+    else beginPlay();
     if (params.has('fps')) {
       showFpsCounter(ui, () => `${canvas.width}x${canvas.height}  ${Math.round(renderer.info.render.triangles / 1000)}k tris`);
     }

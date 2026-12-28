@@ -118,29 +118,6 @@ describe('Hud', () => {
     expect(root.children).toEqual([find(doc, 'action-button'), overlay]);
   });
 
-  it('waitForStart resolves only after the start button is pressed, then removes the overlay', async () => {
-    const { hud, doc, root } = makeHud();
-    hud.showLoading(4, 4);
-    const loading = find(doc, 'overlay');
-
-    const started = hud.waitForStart();
-    const overlay = find(doc, 'overlay');
-    const startButton = find(doc, 'start-button');
-    expect(overlay).not.toBe(loading);
-
-    let resolved = false;
-    started.then(() => {
-      resolved = true;
-    });
-    expect(resolved).toBe(false);
-
-    startButton.dispatch('pointerdown', new FakePointerEvent());
-    await started;
-    expect(resolved).toBe(true);
-    expect(overlay.parent).toBeNull();
-    expect(root.children).toEqual([find(doc, 'action-button')]);
-  });
-
   it('showError replaces any overlay and sets role alert', () => {
     const { hud, doc, root } = makeHud();
     hud.showLoading(1, 2);

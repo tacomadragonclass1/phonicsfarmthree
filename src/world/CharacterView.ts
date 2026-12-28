@@ -8,9 +8,10 @@ const CROSSFADE = 0.15;
 /** Arms straight out in front, and how fast they get there. */
 const CARRY_POSE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.35, 0, 0));
 const CARRY_RATE = 14;
-/** Head tipped back to see something high, and how fast. */
+/** A glance at something high: head tipped back, how fast, and seconds before it comes down again. */
 const LOOK_UP = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0, 0));
-const LOOK_RATE = 5;
+const LOOK_RATE = 9;
+const GLANCE_SECONDS = 0.6;
 /** Arms flung up, and two hops with it. */
 const CHEER_POSE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-2.7, 0, 0));
 const CHEER_SECONDS = 1.3;
@@ -45,7 +46,7 @@ export class CharacterView implements Updatable, Disposable {
   private readonly tilt = new THREE.Quaternion();
   private readonly nod = new THREE.Quaternion();
   private readonly model: THREE.Object3D;
-  private lookingUp = false;
+  private glanceLeft = 0;
   private talking = false;
   private talkTime = 0;
   private cheerLeft = 0;
@@ -116,8 +117,9 @@ export class CharacterView implements Updatable, Disposable {
     this.carrying = carrying;
   }
 
-  setLookingUp(up: boolean): void {
-    this.lookingUp = up;
+  /** A quick look up and back: enough to say why the camera moved. */
+  glanceUp(): void {
+    this.glanceLeft = GLANCE_SECONDS;
   }
 
   setTalking(talking: boolean): void {
@@ -150,7 +152,8 @@ export class CharacterView implements Updatable, Disposable {
     }
     this.talkTime = this.talking ? this.talkTime + frameDt : 0;
     if (this.talking) this.head?.quaternion.multiply(this.nod.setFromAxisAngle(ACROSS, NOD * Math.sin(this.talkTime * 8)));
-    this.lift = damp(this.lift, this.lookingUp ? 1 : 0, LOOK_RATE, frameDt);
+    this.lift = damp(this.lift, this.glanceLeft > 0 ? 1 : 0, LOOK_RATE, frameDt);
+    this.glanceLeft = Math.max(0, this.glanceLeft - frameDt);
     if (this.lift > 0.001) this.head?.quaternion.multiply(this.tilt.slerpQuaternions(STRAIGHT, LOOK_UP, this.lift));
     if (this.facingSet) {
       this.facing = dampAngle(this.facing, this.facingTarget, PlayerTuning.turnRate, frameDt);

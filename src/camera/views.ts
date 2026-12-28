@@ -23,6 +23,9 @@ export const WALKING_VIEW = {
 /** Chuck with a letter, or two people talking: he fills nearly half the picture's height. */
 export const CLOSE_UP: CloseUpShot = { distance: 3.9, pitch: 24 * DEG, lookHeight: 0.8 };
 
+/** The children in a row at the opening, whole and with room below for the play button. */
+export const CHOOSE_VIEW: CloseUpShot = { distance: 4.4, pitch: 8 * DEG, lookHeight: 0.5 };
+
 /** Annette and Chuck, both in the picture, while she speaks. */
 export const TALK: CloseUpShot = { distance: 5.4, pitch: 13 * DEG, lookHeight: 0.95 };
 

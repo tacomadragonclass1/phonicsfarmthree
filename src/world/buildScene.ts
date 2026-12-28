@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { BlockState, Vec3 } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import type { AssetLibrary } from '../assets/AssetLibrary';
-import { BLOCK_MODELS, MODELS } from '../assets/manifest';
+import { BLOCK_MODELS, KIDS, MODELS } from '../assets/manifest';
 import { CLEAR_MORNING, createDaylight, createHaze, type Daylight } from '../assets/look/Daylight';
 import { applyGouache, type GouacheMaterial } from '../assets/look/GouacheMaterial';
 import { createMistBanks } from '../assets/look/mist';
@@ -39,7 +39,9 @@ export const BLOCK_SIZE = BLOCK_HALF * 2;
 
 export interface BuiltScene {
   daylight: Daylight;
+  /** `view` is whichever of the `kids` the player has chosen. */
   player: { body: CharacterBody; view: CharacterView };
+  kids: readonly CharacterView[];
   blocks: { state: BlockState; view: BlockView }[];
   annette: { view: CharacterView; bubble: THREE.Object3D } | null;
   gate: GateDoors | null;
@@ -287,10 +289,14 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   }
 
   const start = { x: plan.start.x, y: groundY(plan.start.x, plan.start.z) + 0.02, z: plan.start.z };
-  const chuck = library.instantiate('chuck');
-  applyGouache(chuck, { ramp: [-0.25, 0.3], rim: 0.75, keep: 0.55 });
-  const view = new CharacterView({ model: chuck, clips: library.get('chuck').clips, carryOffset: [0, 0.27, 0.50] });
-  scene.add(view.root);
+  const kids = KIDS.map(({ model: id, carry }) => {
+    const model = library.instantiate(id);
+    applyGouache(model, { ramp: [-0.25, 0.3], rim: 0.75, keep: 0.55 });
+    const kid = new CharacterView({ model, clips: library.get(id).clips, carryOffset: [...carry] });
+    kid.root.visible = false;
+    scene.add(kid.root);
+    return kid;
+  });
 
   const later = [...new Set((plan.rounds ?? []).flatMap((r) => r.letters))].filter((letter) => !plan.letters.some((at) => at.letter === letter))
     .map((letter) => ({ letter, model: BLOCK_MODELS[letter], x: plan.letters[0].x, z: plan.letters[0].z }));
@@ -373,7 +379,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   for (const { letter } of later) takeAway(`block-${letter}`);
 
   // Only things that stay put: a lamp's place is worked out once.
-  const lamps = findLamps(scene.children.filter((node) => node !== view.root && !node.name.startsWith('mist')));
+  const lamps = findLamps(scene.children.filter((node) => !kids.some((kid) => kid.root === node) && !node.name.startsWith('mist')));
   const flies = plan.fireflies ? createFireflies(plan.fireflies.map(([x, z]) => ({ x, y: groundY(x, z) + 1, z }))) : null;
   if (flies) scene.add(flies.points);
 
@@ -390,7 +396,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
       if (look.lamps > 0) lightNearest(lamps, chuckAt);
       flies?.update(time, look.night);
     },
-    daylight, player: { body: physics.createCharacter(start), view }, blocks, tuftCount: tufts.length,
+    daylight, player: { body: physics.createCharacter(start), view: kids[0] }, kids, blocks, tuftCount: tufts.length,
     update: (time, chuckAt, seen) => { for (const move of moving) move(time, chuckAt, seen); },
   };
 }

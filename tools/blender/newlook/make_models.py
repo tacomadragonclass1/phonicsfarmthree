@@ -680,133 +680,6 @@ def face_tools(source):
     return on_face, oval
 
 
-def chuck():
-    m = g.reset()
-
-    # --- head -------------------------------------------------------------
-    bm = head_shape()
-    tree_ = BVHTree.FromBMesh(bm)
-    head = g.from_bmesh(bm, c.SKIN, smooth=True)
-
-    def flush(p, n, paint):
-        if n.y > -0.1:
-            return paint
-        d = min(math.hypot(p.x - sx * 0.245, (p.z - HEAD_Z + 0.115) * 1.25) for sx in (-1, 1))
-        return paint.blend(c.BLUSH, 0.55 * smooth(0.12, 0.04, d))
-
-    head.recolour(flush)
-
-    on_face, oval = face_tools(tree_)
-    eye_z = HEAD_Z + 0.035
-    for sx in (-1, 1):
-        head.join(oval(sx * 0.094, eye_z, 0.088, 0.112, c.WHITE, 0.006))
-        head.join(oval(sx * 0.090, eye_z - 0.002, 0.070, 0.092, c.INK, 0.012))
-        head.join(g.ball(0.085, c.SKIN, 12, 8, (0.62, 0.8, 1.05)), T((sx * 0.405, 0.03, HEAD_Z - 0.03)))
-        head.join(g.ball(0.045, c.BLUSH, 10, 6, (0.5, 0.7, 1.05)), T((sx * 0.452, -0.012, HEAD_Z - 0.03)))
-    head.join(g.ball(0.036, c.BLUSH.blend(c.SKIN, 0.4), 10, 7, (1.2, 0.8, 0.85)), T((0, -0.352, HEAD_Z - 0.075)))
-
-    # A lopsided grin, laid on the face as one ribbon.
-    ribbon, count = Part(), 14
-    verts, normals = [], []
-    for i in range(count + 1):
-        t = i / count
-        x = -0.105 + 0.225 * t
-        z = HEAD_Z - 0.150 - 0.036 * math.sin(math.pi * t) + 0.018 * t
-        w = 0.013 * (0.55 + 0.45 * math.sin(math.pi * t))
-        for s in (-1, 1):
-            q, n = on_face(x, z + s * w, 0.007)
-            verts.append(q)
-            normals.append(n)
-    ribbon.add(verts, normals, [c.MOUTH] * len(verts),
-               [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(count)])
-    head.join(ribbon)
-
-    # Hair: a dark cap under the hat with chunky locks, and Chuck's two side tufts.
-    bm = head_shape()
-    for v in bm.verts:
-        v.co = Vector((v.co.x * 1.07, v.co.y * 1.08 + 0.012, (v.co.z - HEAD_Z) * 1.05 + HEAD_Z))
-    doomed = [f for f in bm.faces
-              if f.calc_center_median().z < HEAD_Z + (0.17 if f.calc_center_median().y < -0.06 else -0.12)]
-    bmesh.ops.delete(bm, geom=doomed, context='FACES')
-    head.join(g.from_bmesh(bm, c.HAIR, smooth=True))
-    for i, (x, drop) in enumerate(((-0.27, 0.13), (-0.16, 0.08), (-0.04, 0.10), (0.09, 0.06), (0.2, 0.11), (0.3, 0.14))):
-        q, _ = on_face(x * 0.92, HEAD_Z + 0.19, 0.010)
-        head.join(g.lock(q + Vector((0, 0.02, 0.015)), q + Vector((0.03, -0.010, -drop * 0.8)), 0.060, c.HAIR))
-    for sx in (-1, 1):
-        for k, (dy, dz, reach) in enumerate(((0.02, -0.02, 0.19), (0.10, -0.10, 0.17), (0.18, -0.15, 0.13))):
-            root = Vector((sx * 0.35, 0.06 + dy, HEAD_Z + 0.10))
-            head.join(g.lock(root, root + Vector((sx * reach, 0.04, dz - 0.1)), 0.075, c.HAIR))
-    for i in range(7):
-        a = math.radians(20 + i * 23.5)
-        root = Vector((0.33 * math.cos(a), 0.30 * math.sin(a), HEAD_Z - 0.02))
-        head.join(g.lock(root, root + Vector((0.03 * math.cos(a), 0.03 * math.sin(a), -0.24)), 0.085, c.HAIR))
-
-    # Straw hat: big flat planes, a pale rim, tipped back so the eyes stay clear.
-    def wave(a, r):
-        return Vector((0, 0, (0.035 * math.cos(2 * a) + 0.012 * math.cos(3 * a + 1)) * smooth(0.3, 0.56, r)))
-
-    hat = g.lathe([(0.33, 0.0), (0.520, -0.020), (0.534, -0.004), (0.520, 0.016), (0.345, 0.040),
-                   (0.336, 0.115), (0.318, 0.118), (0.270, 0.235), (0.13, 0.280), (0.0, 0.285)], 18,
-                  [c.STRAW_UNDER, c.STRAW.edge(0.6), c.STRAW.edge(0.6), c.STRAW, c.RED, c.RED.edge(0.4), c.STRAW,
-                   c.STRAW.edge(0.3), c.STRAW.edge(0.3)], wobble=wave)
-    head.join(hat, T((0, 0.075, HEAD_Z + 0.190)) @ rot('X', -17))
-
-    # --- body, pivot at the hips -------------------------------------------
-    body = Part()
-    body.join(g.lathe([(0.0, 0.04), (0.186, 0.04), (0.192, 0.145), (0.0, 0.145)], 12, [c.BLUE, c.BLUE, c.BLUE], smooth=False, squash=0.82))
-    body.join(g.lathe([(0.202, 0.13), (0.186, 0.26), (0.118, 0.36), (0.0, 0.37)], 14, [c.CREAM] * 3, smooth=False, squash=0.80))
-    body.join(g.lathe([(0.205, 0.135), (0.207, 0.165)], 14, [c.TIMBER_DARK], squash=0.83))
-    # The vest wraps the back and stops short of the middle in front.
-    bm = bmesh.new()
-    columns, levels = 13, [(0.234, 0.110), (0.224, 0.25), (0.146, 0.365)]
-    grid = []
-    for r, z in levels:
-        grid.append([bm.verts.new((r * math.sin(a), -r * 0.86 * math.cos(a), z))
-                     for a in (math.radians(34 + 292 * i / (columns - 1)) for i in range(columns))])
-    for a, b in zip(grid, grid[1:]):
-        for i in range(columns - 1):
-            bm.faces.new([a[i], a[i + 1], b[i + 1], b[i]])
-    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
-    made = bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.022)
-    rim = {f for f in bm.faces if len(f.verts) == 4 and min(e.calc_length() for e in f.edges) < 0.0225}
-    body.join(g.from_bmesh(bm, c.RED, rim))
-    del made
-
-    # --- limbs, pivots at shoulder and hip ----------------------------------
-    def arm(sx):
-        a = Part()
-        a.join(g.tube((0, 0, 0.012), (sx * 0.066, 0, -0.078), 0.072, 0.078, c.CREAM))
-        a.join(g.tube((sx * 0.050, 0, -0.06), (sx * 0.112, -0.012, -0.165), 0.054, 0.052, c.SKIN))
-        a.join(g.ball(0.086, c.SKIN, 13, 9), T((sx * 0.128, -0.018, -0.205)))
-        a.join(g.ball(0.032, c.SKIN, 8, 6), T((sx * 0.090, -0.088, -0.180)))
-        return a
-
-    def leg(sx):
-        a = Part()
-        a.join(g.tube((0, 0, -0.10), (0, 0, 0.09), 0.098, 0.092, c.BLUE))
-        a.join(g.tube((0, 0, -0.18), (0, 0, -0.08), 0.056, 0.056, c.SKIN))
-        a.join(g.lathe([(0.066, -0.225), (0.070, -0.155), (0.0, -0.15)], 10, [c.BOOT, c.BOOT.edge(0.5)]))
-        a.join(g.ball(0.098, c.BOOT, 12, 8, (0.92, 1.38, 0.72)), T((sx * 0.006, -0.042, -0.232)))
-        a.join(g.lathe([(0.0, -0.300), (0.088, -0.300), (0.094, -0.272)], 12, [c.TIMBER_DARK, c.TIMBER_DARK], squash=1.42),
-               T((sx * 0.006, -0.042, 0)))
-        return a
-
-    hip = 0.30
-    root = bpy.data.objects.new('chuck', None)
-    bpy.context.scene.collection.objects.link(root)
-    trunk = g.to_object('body', body, m, root, (0, 0, hip - 0.02))
-    parts = {
-        'body': trunk,
-        'head': g.to_object('head', Part().join(head, Matrix.Scale(1.2, 4)), m, trunk, (0, 0, 0.315)),
-        'armL': g.to_object('armL', arm(1), m, trunk, (0.172, 0, 0.295)),
-        'armR': g.to_object('armR', arm(-1), m, trunk, (-0.172, 0, 0.295)),
-        'legL': g.to_object('legL', leg(1), m, root, (0.097, 0, hip)),
-        'legR': g.to_object('legR', leg(-1), m, root, (-0.097, 0, hip)),
-    }
-    animate(parts)
-    g.export(os.path.join(OUT, 'chuck.glb'))
-
-
 def animate(parts, stride=1.0):
     """Rigid puppet animation: no skeleton, so nothing to skin on a slow laptop. `stride` shortens the steps, for a skirt."""
     scene = bpy.context.scene
@@ -838,6 +711,7 @@ def animate(parts, stride=1.0):
             'head': ((1.5 * s, 2.0 * math.sin(a + 0.8), 0), (0, 0, 0.004 * s)),
             'armL': ((0, -6 - 3 * s, 0), (0, 0, 0)),
             'armR': ((0, 6 + 3 * s, 0), (0, 0, 0)),
+            'tail': ((2.5 * s, 0, 4 * math.sin(a + 0.6)), (0, 0, 0)),
         }.get(part, ((0, 0, 0), (0, 0, 0)))
 
     def walk(part, a):
@@ -849,6 +723,7 @@ def animate(parts, stride=1.0):
             'armR': ((-40 * stride * s, 14, 0), (0, 0, 0)),
             'legL': ((-42 * stride * s, 0, 0), (0, 0, 0.03 * max(0, math.cos(a)))),
             'legR': ((42 * stride * s, 0, 0), (0, 0, 0.03 * max(0, -math.cos(a)))),
+            'tail': ((-9 + 9 * two, 0, 20 * s), (0, 0, 0)),
         }[part]
 
     clip('idle', 60, idle)
@@ -857,13 +732,14 @@ def animate(parts, stride=1.0):
 
 BUILDERS = {**{f'block_{x}': lambda x=x: block(x, c.VOWEL if x in 'aeiou' else c.INK) for x in 'staiouepnhbc'},
             'ground': ground, 'grass': grass, 'tree': tree, 'bush': bush, 'bush_yellow': bush_yellow, 'dressing': dressing, 'rock': rock,
-            'cottage': cottage, 'block': block, 'chuck': chuck}
+            'cottage': cottage, 'block': block}
 
 if __name__ == '__main__':
     import gorge_models  # noqa: E402  (it builds on this file)
+    import kid_models  # noqa: E402
     import people_models  # noqa: E402
     import village_models  # noqa: E402
-    BUILDERS.update({**gorge_models.BUILDERS, **village_models.BUILDERS, **people_models.BUILDERS})
+    BUILDERS.update({**gorge_models.BUILDERS, **village_models.BUILDERS, **people_models.BUILDERS, **kid_models.BUILDERS})
     names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     os.makedirs(OUT, exist_ok=True)
     for name in names or BUILDERS:

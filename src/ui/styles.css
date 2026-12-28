@@ -104,16 +104,6 @@ canvas {
   pointer-events: auto;
 }
 
-/* The village shows behind the play button. */
-.overlay.is-clear {
-  background: rgba(223, 240, 234, 0.25);
-}
-
-.overlay.is-clear .overlay-panel {
-  background: none;
-  border: 0;
-}
-
 /* White mist over everything as he steps through the moon gate. */
 .gate-mist {
   position: fixed;
@@ -501,4 +491,76 @@ canvas {
     transition: none;
     animation: none;
   }
+}
+
+/* Choosing who to be: the children stand in the village, these sit around them. */
+.kid-choice {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.kid-arrow {
+  position: absolute;
+  top: 46%;
+  right: 6vw;
+  width: 16vmin;
+  height: 16vmin;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0.8vmin solid #fff3dc;
+  border-radius: 50%;
+  background: #ee7d2f;
+  box-shadow: 0 1vmin 2vmin rgba(42, 33, 28, 0.35);
+  cursor: pointer;
+}
+
+.kid-arrow.is-back {
+  right: auto;
+  left: 6vw;
+  transform: scaleX(-1);
+}
+
+.kid-arrow::before {
+  content: '';
+  width: 6vmin;
+  height: 7vmin;
+  margin-left: 1.2vmin;
+  background: #fff6e0;
+  clip-path: polygon(0% 0%, 100% 50%, 0% 100%);
+}
+
+.kid-arrow:active {
+  background: #cf6420;
+}
+
+.kid-foot {
+  position: absolute;
+  left: 50%;
+  bottom: max(3vmin, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 2vmin;
+}
+
+.kid-dots {
+  display: flex;
+  gap: 1.6vmin;
+}
+
+.kid-dots i {
+  width: 2.2vmin;
+  height: 2.2vmin;
+  border-radius: 50%;
+  background: #fff3dc;
+  opacity: 0.6;
+}
+
+.kid-dots i.is-on {
+  background: #ee7d2f;
+  opacity: 1;
+  transform: scale(1.35);
 }

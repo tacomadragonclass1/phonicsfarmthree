@@ -4,6 +4,6 @@
 cd "$(dirname "$0")/../../.." || exit 1
 [ $# -gt 0 ] || set -- ground grass tree bush bush_yellow rock dressing cottage block block_s block_t block_a block_p block_n block_h block_i block_o block_u block_b block_c block_e chuck \
   gorge_land gorge_rocks gorge_far gorge_water gorge_wood shrub hut windmill round_tree blossom_tree bamboo light_bush light_gold \
-  tea_house white_house stilt_house round_house lotus lantern_strings annette bubble gate_doors plinth
+  tea_house white_house stilt_house round_house lotus lantern_strings annette bubble gate_doors plinth pony specs champ
 printf '%s\n' "$@" | xargs -P 4 -I{} sh -c \
   'blender -b --factory-startup --python-exit-code 1 -P tools/blender/newlook/make_models.py -- {} 2>&1 | grep -E "^built|Error|error|line [0-9]" || true'

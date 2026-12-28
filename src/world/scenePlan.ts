@@ -1,4 +1,4 @@
-import { BLOCK_MODELS, type ModelId } from '../assets/manifest';
+import { BLOCK_MODELS, type ModelId, KIDS } from '../assets/manifest';
 import type { LetterRound } from '../game/letterRounds';
 import type { Atmosphere } from '../assets/look/Daylight';
 import type { MistBank } from '../assets/look/mist';
@@ -90,7 +90,7 @@ export interface ScenePlan {
 
 /** Every model a plan needs, so nothing else is downloaded. */
 export function modelsOf(plan: ScenePlan): ModelId[] {
-  const ids = new Set<ModelId>(['chuck', 'grass', plan.ground]);
+  const ids = new Set<ModelId>([...KIDS.map((kid) => kid.model), 'grass', plan.ground]);
   for (const p of [...plan.placements, ...plan.letters]) ids.add(p.model);
   for (const id of plan.scenery ?? []) ids.add(id);
   if (plan.scenery?.length) ids.add('shrub');

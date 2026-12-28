@@ -75,6 +75,9 @@ export interface DebugHook {
     camera: { position: Vec3; lookAt: Vec3; yaw: number; distance: number; closeUp: boolean };
     /** Annette's game: what she wants, where she is, and how far the ending has got. */
     hunt: { wanted: string | null; x: number; z: number; left: number; chapter: string } | null;
+    /** Which child is played, and which stands in front while choosing. */
+    kid: number;
+    choosing: number | null;
     book: { boxes: (string | null)[]; made: string[]; hint: string } | null;
     frames: number;
     /** What the last frame cost to draw. */

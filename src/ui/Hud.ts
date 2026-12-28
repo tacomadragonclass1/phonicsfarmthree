@@ -28,8 +28,8 @@ export interface DocLike {
   createElement(tag: string): ElLike;
 }
 
-/** The three things the overlay can be; only one is on screen at a time. */
-type OverlayKind = 'loading' | 'start' | 'error';
+/** The two things the overlay can be; only one is on screen at a time. */
+type OverlayKind = 'loading' | 'error';
 
 export interface HudOptions {
   /** The `#ui` layer: the button and one overlay at a time. */
@@ -79,24 +79,6 @@ export class Hud implements Disposable {
     const fill = this.fill ?? this.makeFill(panel);
     const fraction = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
     fill.style.width = `${Math.round(fraction * 100)}%`;
-  }
-
-  /** Shows the big play button; resolves when it is pressed (a user gesture -- audio can unlock). */
-  waitForStart(): Promise<void> {
-    if (this.disposed) return Promise.resolve();
-    const panel = this.ensurePanel('start');
-    const button = this.doc.createElement('button');
-    button.className = 'start-button';
-    button.setAttribute('aria-label', 'Play');
-    panel.appendChild(button);
-    return new Promise<void>((resolve) => {
-      button.addEventListener('pointerdown', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        this.hideOverlay();
-        resolve();
-      });
-    });
   }
 
   /** Stays until the page is reloaded. */
@@ -177,7 +159,7 @@ export class Hud implements Disposable {
 
     this.removeOverlay();
     const overlay = this.doc.createElement('div');
-    overlay.className = kind === 'start' ? 'overlay is-clear' : 'overlay';
+    overlay.className = 'overlay';
     overlay.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     const panel = this.doc.createElement('div');
     panel.className = 'overlay-panel';

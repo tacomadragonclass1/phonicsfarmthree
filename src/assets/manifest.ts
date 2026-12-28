@@ -31,6 +31,27 @@ export const MODELS = {
     blocksCamera: false,
     castsShadow: true,
   },
+  pony: {
+    url: 'assets/models/pony.glb',
+    clips: ['idle', 'walk'],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  specs: {
+    url: 'assets/models/specs.glb',
+    clips: ['idle', 'walk'],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  champ: {
+    url: 'assets/models/champ.glb',
+    clips: ['idle', 'walk'],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
   block: {
     url: 'assets/models/block.glb',
     clips: [],
@@ -393,3 +414,11 @@ export function allUrls(): string[] {
   urls.add(FONT.url);
   return [...urls];
 }
+
+/** The children a player can be, in carousel order, and where each holds a block. */
+export const KIDS = [
+  { model: 'chuck', carry: [0, 0.27, 0.5] },
+  { model: 'pony', carry: [0, 0.27, 0.5] },
+  { model: 'specs', carry: [0, 0.27, 0.5] },
+  { model: 'champ', carry: [0, 0.46, 0.62] },
+] as const satisfies readonly { model: ModelId; carry: readonly [number, number, number] }[];
