@@ -18,13 +18,13 @@ export class LookoutWatch {
     this.left -= dt;
     const inside = (l: Lookout): boolean => x > l.west && x < l.east && z > l.north && z < l.south;
     for (const l of this.lookouts) if (l !== this.current && !inside(l)) this.played.delete(l.name);
-    if (busy) this.finish();
+    if (busy) this.finish(inside);
     else {
       const now = this.current;
-      if (now && (now.seconds === undefined ? !inside(now) : this.left <= 0)) this.finish();
+      if (now && (now.seconds === undefined ? !inside(now) : this.left <= 0)) this.finish(inside);
       const next = this.lookouts.find((l) => inside(l) && l !== this.current && !this.played.has(l.name) && (this.resting.get(l.name) ?? 0) <= 0);
       if (next && (!this.current || this.current.seconds !== undefined)) {
-        this.finish();
+        this.finish(inside);
         this.current = next;
         this.left = next.seconds ?? 0;
       }
@@ -32,10 +32,10 @@ export class LookoutWatch {
     return this.current;
   }
 
-  private finish(): void {
+  private finish(inside: (l: Lookout) => boolean): void {
     if (this.current) {
       this.resting.set(this.current.name, this.current.rest ?? 0);
-      if (this.current.seconds !== undefined) this.played.add(this.current.name);
+      if (this.current.seconds !== undefined && inside(this.current)) this.played.add(this.current.name);
     }
     this.current = null;
   }
