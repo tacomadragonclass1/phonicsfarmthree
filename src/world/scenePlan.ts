@@ -27,7 +27,7 @@ export interface Lookout {
   shot: CloseUpShot;
   /** A moment only: this long, even if he walks on. */
   seconds?: number;
-  /** Seconds before it may be shown again; none if left out. */
+  /** Seconds before it may be shown again. Left out: every time he comes back to it. */
   rest?: number;
   /** Chuck lifts his head to look too. */
   lookUp?: boolean;

@@ -75,7 +75,7 @@ export const GORGE: ScenePlan = {
   house: { model: 'hut', x: gorge.hut.x, y: top + 0.12, z: gorge.hut.z, halfWidth: gorge.hut.halfWidth, halfDepth: gorge.hut.halfDepth, door: [gorge.hut.door[0], gorge.hut.door[1]] },
   lookouts: [
     { name: 'arriving', west: -10, east: -6, north: 16, south: 20, rest: Infinity, shot: { distance: 14, pitch: 8 * DEG, lookHeight: 5 } },
-    { name: 'under Mill Rock', west: -9.6, east: -4.4, north: 1.2, south: 5.6, seconds: 2.8, rest: 60, lookUp: true, shot: { distance: 12.5, pitch: 1 * DEG, lookHeight: 4.5 } },
+    { name: 'under Mill Rock', west: -9.6, east: -4.4, north: 1.2, south: 5.6, seconds: 2.8, lookUp: true, shot: { distance: 12.5, pitch: 1 * DEG, lookHeight: 4.5 } },
     { name: 'the footbridge', west: 1.6, east: 7.8, north: 4.8, south: 7.3, shot: { distance: 13, pitch: 9 * DEG, lookHeight: 4 } },
     { name: 'the rope bridge', west: -5.8, east: 4.4, north: -12.6, south: -9.8, shot: { distance: 15, pitch: 17 * DEG, lookHeight: 0.6 } },
   ],

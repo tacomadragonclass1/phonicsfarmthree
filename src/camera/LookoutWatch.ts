@@ -7,6 +7,8 @@ export class LookoutWatch {
   private left = 0;
   /** Seconds until each view may be shown again. */
   private readonly resting = new Map<string, number>();
+  /** Timed views already played that he has not walked out of yet: standing still must not replay them. */
+  private readonly played = new Set<string>();
 
   constructor(private readonly lookouts: readonly Lookout[]) {}
 
@@ -15,11 +17,12 @@ export class LookoutWatch {
     for (const [name, seconds] of this.resting) this.resting.set(name, seconds - dt);
     this.left -= dt;
     const inside = (l: Lookout): boolean => x > l.west && x < l.east && z > l.north && z < l.south;
+    for (const l of this.lookouts) if (l !== this.current && !inside(l)) this.played.delete(l.name);
     if (busy) this.finish();
     else {
       const now = this.current;
       if (now && (now.seconds === undefined ? !inside(now) : this.left <= 0)) this.finish();
-      const next = this.lookouts.find((l) => inside(l) && l !== this.current && (this.resting.get(l.name) ?? 0) <= 0);
+      const next = this.lookouts.find((l) => inside(l) && l !== this.current && !this.played.has(l.name) && (this.resting.get(l.name) ?? 0) <= 0);
       if (next && (!this.current || this.current.seconds !== undefined)) {
         this.finish();
         this.current = next;
@@ -30,7 +33,10 @@ export class LookoutWatch {
   }
 
   private finish(): void {
-    if (this.current) this.resting.set(this.current.name, this.current.rest ?? 0);
+    if (this.current) {
+      this.resting.set(this.current.name, this.current.rest ?? 0);
+      if (this.current.seconds !== undefined) this.played.add(this.current.name);
+    }
     this.current = null;
   }
 }

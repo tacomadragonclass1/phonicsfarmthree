@@ -33,6 +33,17 @@ describe('LookoutWatch', () => {
     expect(watch.update(21, 1, 0.1, false)).toBeNull();
   });
 
+  it('plays a timed view with no rest every time he comes back, but never while he just stands there', () => {
+    const foot: Lookout = { ...hill, rest: undefined };
+    const watch = new LookoutWatch([foot]);
+    for (let visit = 0; visit < 3; visit++) {
+      expect(watch.update(21, 1, 0.1, false)).toBe(foot);
+      expect(watch.update(21, 1, 2.1, false)).toBeNull();
+      expect(watch.update(21, 1, 10, false)).toBeNull();
+      expect(watch.update(25, 1, 0.1, false)).toBeNull();
+    }
+  });
+
   it('gives way to a letter', () => {
     const watch = new LookoutWatch([bridge]);
     watch.update(1, 1, 0.1, false);
