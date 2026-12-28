@@ -82,6 +82,20 @@ describe('LetterHunt', () => {
     expect(g.hunt.wanted).toBe('a');
   });
 
+  it('has asked in at least five different ways before any comes round again', () => {
+    const said: string[] = [];
+    const asks = Array.from({ length: 8 }, (_, i) => `ask${i}`);
+    const sound = { busy: false, playSequence: (keys: readonly string[]) => { said.push(keys[0]); }, stop: () => undefined, on: () => () => undefined };
+    const hunt = new LetterHunt({
+      blocks: [block('a')], carried: () => null, sound: sound as SoundPlayer, askKeys: asks, praiseKeys: ['good'], groundY: () => 0,
+      path: [{ x: 0, z: 0 }], onFound: () => undefined, onComplete: () => undefined,
+    });
+    hunt.begin();
+    for (let i = 0; i < 60; i++) hunt.annette.activate();
+    for (let i = 4; i < said.length; i++) expect(new Set(said.slice(i - 4, i + 1)).size).toBe(5);
+    expect(new Set(said).size).toBe(8);
+  });
+
   it('deals the same places in some order', () => {
     expect(deal([1, 2, 3, 4]).sort()).toEqual([1, 2, 3, 4]);
   });

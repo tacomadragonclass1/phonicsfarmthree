@@ -17,7 +17,7 @@ export interface FindRulesOptions {
   random?: () => number;
   /**
    * Sound keys. Each is one or more takes of the same line; with several, one is
-   * picked at random each time, never the same take twice running.
+   * picked at random each time, never one from the more recent half of those heard.
    */
   askKeys?: readonly string[];
   praiseKeys?: readonly string[];
@@ -37,8 +37,9 @@ export class FindRules implements EventSource<FindEvents> {
   private readonly random: () => number;
   private readonly askKeys: readonly string[];
   private readonly praiseKeys: readonly string[];
-  private lastAsk: string | null = null;
-  private lastPraise: string | null = null;
+  /** Takes already heard, newest last. */
+  private readonly heardAsks: string[] = [];
+  private readonly heardPraise: string[] = [];
   private readonly emitter = new Emitter<FindEvents>();
 
   /** The letter she is waiting for, or null before the first request. */
@@ -151,20 +152,21 @@ export class FindRules implements EventSource<FindEvents> {
   }
 
   private askKey(): string {
-    this.lastAsk = this.take(this.askKeys, this.lastAsk);
-    return this.lastAsk;
+    return this.take(this.askKeys, this.heardAsks);
   }
 
   private praiseKey(): string {
-    this.lastPraise = this.take(this.praiseKeys, this.lastPraise);
-    return this.lastPraise;
+    return this.take(this.praiseKeys, this.heardPraise);
   }
 
   /** One take of a line. With a single take the random source is not consulted at all. */
-  private take(takes: readonly string[], last: string | null): string {
+  private take(takes: readonly string[], heard: string[]): string {
     if (takes.length === 1) return takes[0];
-    const fresh = takes.filter((key) => key !== last);
-    return pick(fresh, this.random);
+    const recent = heard.slice(-Math.floor(takes.length / 2));
+    const key = pick(takes.filter((take) => !recent.includes(take)), this.random);
+    heard.push(key);
+    if (heard.length > takes.length) heard.shift();
+    return key;
   }
 
   private chooseLetter(): string | null {

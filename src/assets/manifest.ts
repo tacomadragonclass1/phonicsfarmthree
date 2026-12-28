@@ -356,8 +356,10 @@ export const BLOCK_MODELS: Readonly<Record<string, ModelId>> = {
 };
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
-/** Annette has three takes of each line; the game picks between them. */
-export const ANNETTE_ASK = ['annette_find1', 'annette_find2', 'annette_find3'] as const;
+/** Different ways of asking, each ending where the letter's sound comes in. */
+export const ANNETTE_ASK = [
+  'annette_ask1', 'annette_ask2', 'annette_ask3', 'annette_ask4', 'annette_ask5', 'annette_ask6', 'annette_ask7', 'annette_ask8',
+] as const;
 export const ANNETTE_PRAISE = ['annette_good1', 'annette_good2', 'annette_good3'] as const;
 /** What she says over the word book. */
 export const BOOK_LINES = {
