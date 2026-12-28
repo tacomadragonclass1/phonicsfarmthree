@@ -14,12 +14,18 @@ import { BlockView } from './BlockView';
 import { CharacterView } from './CharacterView';
 import { staticFromSpec, worldTriangles } from './colliders';
 import type { DayCycle } from './DayCycle';
+import { GateDoors } from './GateDoors';
 import { createFireflies } from './Fireflies';
 import { buildRug, EVEN_RUG, RUG_RINGS, scatterTufts } from './GrassRug';
 import type { OpenHouse, ScenePlan } from './scenePlan';
 
 const DEG = Math.PI / 180;
 const BLOCK_HALF = 0.4;
+/** Bare ground round a letter, reaching further towards the camera: grass over its foot turned a t into a plus sign. */
+const LETTER_CLEARING = 1.15;
+const LETTER_CLEARING_AHEAD = 0.45;
+/** Top of the stone a letter may stand on. */
+const PLINTH_HEIGHT = 0.36;
 /** In mist, grass further from Chuck than this is only its painted ground. */
 const RUG_REACH = 21;
 /** Above any ground there is, so a ray down from here always finds it. */
@@ -35,11 +41,17 @@ export interface BuiltScene {
   daylight: Daylight;
   player: { body: CharacterBody; view: CharacterView };
   blocks: { state: BlockState; view: BlockView }[];
+  annette: { view: CharacterView; bubble: THREE.Object3D } | null;
+  gate: GateDoors | null;
+  /** Takes a found letter out of the world. */
+  takeAway(id: string): void;
+  /** Puts every letter back, each at the place given for it. */
+  putBack(places: readonly Vec3[]): void;
   tuftCount: number;
   /** Lights the place as the cycle says. */
   setSky(cycle: DayCycle, time: number, chuck: Vec3): void;
-  /** Moves water, mist and sails, and opens the house while Chuck is in it. */
-  update(time: number, chuck: Vec3): void;
+  /** Moves water, mist and sails, and opens the house while Chuck is in it. `seen` is the middle of the picture. */
+  update(time: number, chuck: Vec3, seen: Vec3): void;
 }
 
 /** A resting block's collider is not at its bottom centre, so callers need this. */
@@ -137,7 +149,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   scene.fog = haze;
   /** The mist banks take this very colour object. */
   const hazeColour = new THREE.Color(air.haze);
-  const moving: ((time: number, chuck: Vec3) => void)[] = [];
+  const moving: ((time: number, chuck: Vec3, seen: Vec3) => void)[] = [];
 
   const ground = library.instantiate(plan.ground);
   applyGouache(ground, { brush: 0.05 });
@@ -164,6 +176,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     return Math.abs(dx * c - dz * s) < p.floor[0] && Math.abs(dx * s + dz * c) < p.floor[1];
   });
   const covered = (x: number, z: number, y: number): boolean => y < waterLine + 0.12 || inCottage(x, z)
+    || plan.letters.some((at) => Math.hypot(x - at.x, z - at.z - LETTER_CLEARING_AHEAD) < LETTER_CLEARING)
     || (plan.bare?.some((strip) => toStrip(x, z, strip.from, strip.to) < strip.width / 2 + 0.3) ?? false)
     || (house !== undefined && Math.abs(x - house.x) < house.halfWidth + 0.35 && Math.abs(z - house.z) < house.halfDepth + 0.35);
   const tufts = scatterTufts(grass.geometry, covered, plan.evenGrass ? EVEN_RUG : RUG_RINGS);
@@ -172,10 +185,10 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   if (plan.mist) {
     // Tufts the mist has already swallowed need no drawing.
     const tiles = rug.children.filter((node): node is THREE.InstancedMesh => node instanceof THREE.InstancedMesh);
-    moving.push((_, chuck) => {
+    moving.push((_, __, seen) => {
       for (const tile of tiles) {
         const c = tile.boundingSphere?.center;
-        if (c) tile.visible = Math.hypot(c.x - chuck.x, c.z - chuck.z) < RUG_REACH;
+        if (c) tile.visible = Math.hypot(c.x - seen.x, c.z - seen.z) < RUG_REACH;
       }
     });
   }
@@ -280,8 +293,17 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   scene.add(view.root);
 
   const blocks = plan.letters.map((at) => {
+    const ground = groundY(at.x, at.z);
+    if (at.raised) {
+      const stone = library.instantiate('plinth');
+      applyGouache(stone);
+      stone.position.set(at.x, ground, at.z);
+      scene.add(stone);
+      const solid = staticFromSpec(`plinth ${at.x},${at.z}`, MODELS.plinth.collider, stone, Layer.World, false);
+      if (solid) physics.addStatic(solid);
+    }
     const state: BlockState = {
-      id: `block-${at.letter}`, letter: at.letter, position: { x: at.x, y: groundY(at.x, at.z) + 0.03, z: at.z },
+      id: `block-${at.letter}`, letter: at.letter, position: { x: at.x, y: ground + (at.raised ? PLINTH_HEIGHT : 0.03), z: at.z },
       carried: false, pedestalId: null, silentDrops: false,
     };
     // No rim light on a block: on a face seen at an angle it would fade the letter.
@@ -295,12 +317,59 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     return { state, view: blockView };
   });
 
+  let annette: BuiltScene['annette'] = null;
+  if (plan.annette) {
+    const [home] = plan.annette;
+    const model = library.instantiate('annette');
+    applyGouache(model, { ramp: [-0.25, 0.3], rim: 0.75, keep: 0.55 });
+    const her = new CharacterView({ model, clips: library.get('annette').clips });
+    scene.add(her.root);
+    const bubble = library.instantiate('bubble');
+    applyGouache(bubble, { keep: 0.9 });
+    scene.add(bubble);
+    physics.addStatic({
+      id: 'annette', shape: { kind: 'cylinder', radius: 0.32, height: 1.6 },
+      position: { x: home.x, y: groundY(home.x, home.z) + 0.8, z: home.z }, layer: Layer.World,
+    });
+    annette = { view: her, bubble };
+  }
+
+  let gate: GateDoors | null = null;
+  if (plan.gate) {
+    const model = library.instantiate('gateDoors');
+    applyGouache(model);
+    model.position.set(plan.gate.x, 0, plan.gate.z);
+    scene.add(model);
+    gate = new GateDoors(model);
+    physics.addStatic({
+      id: 'gate-doors', shape: { kind: 'box', halfExtents: [1.5, 1.5, 0.12] }, position: { x: plan.gate.x, y: 1.5, z: plan.gate.z }, layer: Layer.World,
+    });
+  }
+
+  const takeAway = (id: string): void => {
+    const block = blocks.find((b) => b.state.id === id);
+    if (!block) return;
+    block.view.setFocused(false);
+    block.view.attachTo(null);
+    block.view.root.visible = false;
+    physics.setEnabled(id, false);
+  };
+  const putBack = (places: readonly Vec3[]): void => blocks.forEach(({ state, view: blockView }, i) => {
+    state.position = { ...places[i] };
+    state.carried = false;
+    blockView.attachTo(null);
+    blockView.root.visible = true;
+    physics.setPosition(state.id, blockColliderCentre(state.position));
+    physics.setEnabled(state.id, true);
+  });
+
   // Only things that stay put: a lamp's place is worked out once.
   const lamps = findLamps(scene.children.filter((node) => node !== view.root && !node.name.startsWith('mist')));
   const flies = plan.fireflies ? createFireflies(plan.fireflies.map(([x, z]) => ({ x, y: groundY(x, z) + 1, z }))) : null;
   if (flies) scene.add(flies.points);
 
   return {
+    annette, gate, takeAway, putBack,
     setSky: (cycle, time, chuckAt) => {
       const { look } = cycle;
       NIGHT.uNight.value = look.night;
@@ -313,6 +382,6 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
       flies?.update(time, look.night);
     },
     daylight, player: { body: physics.createCharacter(start), view }, blocks, tuftCount: tufts.length,
-    update: (time, chuckAt) => { for (const move of moving) move(time, chuckAt); },
+    update: (time, chuckAt, seen) => { for (const move of moving) move(time, chuckAt, seen); },
   };
 }

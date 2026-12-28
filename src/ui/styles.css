@@ -104,6 +104,30 @@ canvas {
   pointer-events: auto;
 }
 
+/* The village shows behind the play button. */
+.overlay.is-clear {
+  background: rgba(223, 240, 234, 0.25);
+}
+
+.overlay.is-clear .overlay-panel {
+  background: none;
+  border: 0;
+}
+
+/* White mist over everything as he steps through the moon gate. */
+.gate-mist {
+  position: fixed;
+  inset: 0;
+  background: #f2fbf6;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.7s ease-in-out;
+}
+
+.gate-mist.is-thick {
+  opacity: 1;
+}
+
 .overlay-panel {
   background: #fff6e0;
   color: #2a211c;

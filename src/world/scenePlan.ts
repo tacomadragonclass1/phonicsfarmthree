@@ -1,6 +1,7 @@
 import type { ModelId } from '../assets/manifest';
 import type { Atmosphere } from '../assets/look/Daylight';
 import type { MistBank } from '../assets/look/mist';
+import type { CutawayShot } from '../camera/Cutaway';
 import type { CloseUpShot } from '../camera/FollowCameraRig';
 
 export interface Placement {
@@ -17,7 +18,8 @@ export interface Placement {
   floor?: readonly [number, number];
 }
 
-export interface LetterSpot { letter: string; model: ModelId; x: number; z: number }
+/** `raised`: it stands on a stone, so that no grass hides its foot. */
+export interface LetterSpot { letter: string; model: ModelId; x: number; z: number; raised?: boolean }
 
 /** A place where the camera tips up to show the view, for as long as Chuck is inside it, or for `seconds`. */
 export interface Lookout {
@@ -74,6 +76,10 @@ export interface ScenePlan {
   mist?: readonly MistBank[];
   house?: OpenHouse;
   lookouts?: readonly Lookout[];
+  /** Annette's walk: she waits at its first point and leads the way to its last. */
+  annette?: readonly { x: number; z: number }[];
+  /** Doors that stay shut until every letter is home. */
+  gate?: { x: number; z: number; shot: CutawayShot };
   /** Points down the slide, x z y, from its top. */
   slide?: readonly (readonly number[])[];
 }
@@ -84,6 +90,9 @@ export function modelsOf(plan: ScenePlan): ModelId[] {
   for (const p of [...plan.placements, ...plan.letters]) ids.add(p.model);
   for (const id of plan.scenery ?? []) ids.add(id);
   if (plan.scenery?.length) ids.add('shrub');
+  if (plan.letters.some((at) => at.raised)) ids.add('plinth');
+  if (plan.annette) ids.add('annette').add('bubble');
+  if (plan.gate) ids.add('gateDoors');
   if (plan.distantTrees.length) ids.add('tree');
   for (const id of [plan.dressing, plan.water, plan.house?.model]) if (id) ids.add(id);
   return [...ids];

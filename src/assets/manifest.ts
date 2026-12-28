@@ -249,6 +249,34 @@ export const MODELS = {
     blocksCamera: false,
     castsShadow: true,
   },
+  annette: {
+    url: 'assets/models/annette.glb',
+    clips: ['idle', 'walk'],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  bubble: {
+    url: 'assets/models/bubble.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: false,
+  },
+  gateDoors: {
+    url: 'assets/models/gate_doors.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  plinth: {
+    url: 'assets/models/plinth.glb',
+    clips: [],
+    collider: { kind: 'cylinder', radius: 0.66, height: 0.34, offset: [0, 0.17, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
 } as const satisfies Record<string, ModelEntry>;
 
 export type ModelId = keyof typeof MODELS;

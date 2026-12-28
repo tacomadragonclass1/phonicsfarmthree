@@ -2,16 +2,18 @@ import * as THREE from 'three';
 import type { BlockState, Vec3 } from './core/contracts';
 import { FixedStepLoop } from './core/FixedStepLoop';
 import { AssetLibrary, AssetLoadError } from './assets/AssetLibrary';
-import { SOUNDS } from './assets/manifest';
+import { ANNETTE_ASK, ANNETTE_PRAISE, SOUNDS } from './assets/manifest';
 import { CLEAR_MORNING, configureRenderer } from './assets/look/Daylight';
 import { AudioEngine } from './audio/AudioEngine';
 import { PhonemeSequencer } from './audio/PhonemeSequencer';
 import { FollowCameraRig, screenToWorld } from './camera/FollowCameraRig';
-import { applyPose, createGameCamera } from './camera/applyRig';
+import { createGameCamera } from './camera/applyRig';
+import { Cutaway } from './camera/Cutaway';
 import { LookoutWatch } from './camera/LookoutWatch';
 import { boxOnScreen, overlaps, type ScreenRect } from './camera/onScreen';
-import { CLOSE_UP, LETTER_HOLD, WALKING_VIEW } from './camera/views';
+import { CLOSE_UP, LETTER_HOLD, SLIDE_VIEW, TALK, WALKING_VIEW } from './camera/views';
 import { CarryRules } from './game/CarryRules';
+import { deal, LetterHunt } from './game/LetterHunt';
 import { ButtonSource } from './input/ButtonSource';
 import { GamepadSource } from './input/GamepadSource';
 import { InputManager } from './input/InputManager';
@@ -33,6 +35,20 @@ const DEG = Math.PI / 180;
 /** Slow school laptops: past this many pixels per CSS pixel nobody sees a difference, but the GPU does. */
 const MAX_PIXEL_RATIO = 1.5;
 
+/** Seconds of Annette's talk shown even to a child who walks off. */
+const TALK_HOLD = 1.2;
+/** Beyond this she can be heard but the camera stays with Chuck. */
+const EARSHOT = 5;
+/** Seconds spent looking at the moon gate as it opens. */
+const GATE_HOLD = 3.6;
+/** Seconds for the mist to close over him, a little more than its fade in styles.css. */
+const MIST_SECONDS = 0.9;
+/** The bubble floats this far above Annette's feet. */
+const BUBBLE_HEIGHT = 2.35;
+
+/** Where the game is: hunting letters, then the ending, one step after another. */
+type Chapter = 'waiting' | 'hunting' | 'praise' | 'gate' | 'leading' | 'mist';
+
 const copyVec = (from: Vec3, to: Vec3): void => {
   to.x = from.x;
   to.y = from.y;
@@ -44,7 +60,7 @@ function errorMessage(error: unknown): string {
   return `Something went wrong: ${error instanceof Error ? error.message : String(error)}`;
 }
 
-/** The new look: walk about, pick up the letter block, hear its sound. */
+/** Annette asks for a sound, Chuck finds the letter; when all are home the moon gate opens. */
 async function boot(): Promise<void> {
   const canvas = document.getElementById('game');
   const ui = document.getElementById('ui');
@@ -74,7 +90,7 @@ async function boot(): Promise<void> {
     const [, physics] = await Promise.all([
       library.load(modelsOf(plan), (done, total) => hud.showLoading(done, total)),
       PhysicsWorld.create(),
-      audio.load(Object.fromEntries(letters.map((letter) => [letter, SOUNDS[letter]])), new URL(base, document.baseURI).href),
+      audio.load(Object.fromEntries([...letters, ...(plan.annette ? [...ANNETTE_ASK, ...ANNETTE_PRAISE] : [])].map((key) => [key, SOUNDS[key]])), new URL(base, document.baseURI).href),
     ]);
 
     const world = buildScene({ plan, scene, library, physics });
@@ -87,7 +103,30 @@ async function boot(): Promise<void> {
     const viewOf = (id: string) => blocks.find((b) => b.state.id === id)?.view;
     const slide = plan.slide ? new SlideRide(plan.slide) : null;
     const sequencer = new PhonemeSequencer(audio);
-    const rules = new CarryRules({ world: physics, blocks: blocks.map((b) => b.state), pedestals: [] });
+    /** Letters still out there; a found one leaves this list. */
+    const live = blocks.map((b) => b.state);
+    const places = live.map((state) => ({ ...state.position }));
+    let chapter: Chapter = 'waiting';
+    const hunt = plan.annette ? new LetterHunt({
+      blocks: live,
+      carried: () => rules.carried,
+      sound: sequencer,
+      askKeys: ANNETTE_ASK,
+      praiseKeys: ANNETTE_PRAISE,
+      path: plan.annette,
+      groundY: (x, z) => groundFromSky(physics, x, z),
+      onFound: (id, letter) => {
+        rules.releaseCarried();
+        world.takeAway(id);
+        live.splice(live.findIndex((state) => state.id === id), 1);
+        hud.addMedal(letter);
+        audio.chime(880);
+        player.view.cheer();
+        world.annette?.view.cheer();
+      },
+      onComplete: () => { chapter = 'praise'; },
+    }) : null;
+    const rules: CarryRules = new CarryRules({ world: physics, blocks: live, pedestals: [], activatables: hunt ? [hunt.annette] : [] });
 
     const rig = new FollowCameraRig({ probe: physics, ...WALKING_VIEW });
     rig.snap(player.body.position);
@@ -115,7 +154,15 @@ async function boot(): Promise<void> {
     /** Seconds the close-up stays even if he walks; after that, walking off ends it. */
     let closeUpHold = 0;
     /** What the close-up on screen is for: only a letter's ends when he walks. */
-    let showing: 'letter' | 'lookout' | null = null;
+    let showing: 'letter' | 'lookout' | 'talk' | 'slide' | null = null;
+    /** He walked off while she was speaking: her next words must not pull the camera back. */
+    let walkedOff = false;
+    const cutaway = new Cutaway();
+    const annetteAt = new THREE.Vector3();
+    const mist = document.createElement('div');
+    mist.className = 'gate-mist';
+    ui.appendChild(mist);
+    let mistTime = 0;
     let lookout: Lookout | null = null;
     const lookouts = new LookoutWatch(plan.lookouts ?? []);
     /** The star button's place on screen, measured when the window changes. */
@@ -138,6 +185,78 @@ async function boot(): Promise<void> {
       showReady();
     });
 
+    const toAnnette = (): number => (hunt ? Math.hypot(hunt.annette.position.x - curr.x, hunt.annette.position.z - curr.z) : Infinity);
+    sequencer.on('letterStarted', (key) => {
+      if (!key.startsWith('annette')) return;
+      world.annette?.view.setTalking(true);
+      if (walkedOff || toAnnette() > EARSHOT) return;
+      if (showing !== 'talk') closeUpHold = TALK_HOLD;
+      showing = 'talk';
+      rig.startCloseUp(TALK, { subject: annetteAt });
+    });
+    const hushed = (): void => {
+      world.annette?.view.setTalking(false);
+      walkedOff = false;
+      if (showing !== 'talk') return;
+      showing = null;
+      rig.endCloseUp();
+    };
+    sequencer.on('sequenceFinished', hushed);
+    sequencer.on('sequenceCancelled', hushed);
+
+    /** From the last letter to the open gate, and through it to a new hunt. */
+    function stepEnding(dt: number): void {
+      if (!hunt || !plan.gate || !world.gate) return;
+      if (chapter === 'praise' && !sequencer.busy) {
+        chapter = 'gate';
+        cutaway.start(plan.gate.shot, GATE_HOLD);
+      } else if (chapter === 'gate') {
+        if (cutaway.arrived && !world.gate.open) {
+          world.gate.open = true;
+          audio.chime(523);
+        }
+        if (!cutaway.active) {
+          physics.setEnabled('gate-doors', false);
+          physics.setEnabled('annette', false);
+          hunt.lead();
+          chapter = 'leading';
+        }
+      } else if (chapter === 'leading') {
+        // Until CVC Land is built, the way through leads back to the village and a new hunt.
+        if (curr.z < plan.gate.z - 0.7 && Math.abs(curr.x - plan.gate.x) < 1.5) {
+          chapter = 'mist';
+          mistTime = 0;
+          mist.classList.add('is-thick');
+        }
+      } else if (chapter === 'mist') {
+        mistTime += dt;
+        if (mistTime >= MIST_SECONDS) newHunt();
+      }
+    }
+
+    function newHunt(): void {
+      if (!hunt) return;
+      world.putBack(deal(places));
+      live.splice(0, live.length, ...blocks.map((b) => b.state));
+      hud.clearMedals();
+      world.gate?.slam();
+      physics.setEnabled('gate-doors', true);
+      hunt.reset();
+      physics.setEnabled('annette', true);
+      player.body.teleport({ x: plan.start.x, y: groundFromSky(physics, plan.start.x, plan.start.z) + 0.02, z: plan.start.z });
+      copyVec(player.body.position, prev);
+      copyVec(player.body.position, curr);
+      rig.snap(curr);
+      showing = null;
+      mist.classList.remove('is-thick');
+      startHunt();
+    }
+
+    function startHunt(): void {
+      chapter = 'hunting';
+      hunt?.begin();
+    }
+
     const prev: Vec3 = { ...player.body.position };
     const curr: Vec3 = { ...player.body.position };
     let facingYaw: number = plan.start.yaw * DEG;
@@ -151,7 +270,9 @@ async function boot(): Promise<void> {
 
     function simulate(dt: number): void {
       const s = input.sample();
-      const dir = screenToWorld(s.moveX, s.moveY, rig.forwardYaw);
+      // He stands still behind the play button, while the camera is away, and in the mist.
+      const free = chapter !== 'waiting' && chapter !== 'gate' && chapter !== 'mist';
+      const dir = free ? screenToWorld(s.moveX, s.moveY, rig.forwardYaw) : { x: 0, z: 0 };
       copyVec(curr, prev);
       if (slide && (slide.riding || slide.tryStart(curr))) {
         const ride = slide.step(dt);
@@ -159,13 +280,16 @@ async function boot(): Promise<void> {
         facingYaw = ride.yaw;
         copyVec(player.body.position, curr);
       } else {
-        if (s.jump) player.body.jump();
+        if (s.jump && free) player.body.jump();
         player.body.move(dir.x, dir.z, dt);
         physics.step(dt);
         copyVec(player.body.position, curr);
         if (Math.hypot(dir.x, dir.z) > 0.1) facingYaw = Math.atan2(dir.x, dir.z);
-        rules.step(curr, { x: Math.sin(facingYaw), z: Math.cos(facingYaw) }, s.action);
+        else if (showing === 'talk') facingYaw = Math.atan2(annetteAt.x - curr.x, annetteAt.z - curr.z);
+        rules.step(curr, { x: Math.sin(facingYaw), z: Math.cos(facingYaw) }, s.action && free);
       }
+      hunt?.step(dt, curr);
+      stepEnding(dt);
       yawInput = s.cameraYaw;
       pitchInput = s.cameraPitch;
       zoomInput = s.cameraZoom;
@@ -174,7 +298,7 @@ async function boot(): Promise<void> {
 
     /** Tips the camera up to the view while he is at a lookout. A letter always comes first. */
     function visitLookouts(frameDt: number): void {
-      const here = lookouts.update(curr.x, curr.z, frameDt, showing === 'letter' && rig.inCloseUp);
+      const here = lookouts.update(curr.x, curr.z, frameDt, chapter === 'gate' || (showing !== null && showing !== 'lookout' && rig.inCloseUp));
       if (here === lookout) return;
       lookout = here;
       if (here) {
@@ -183,34 +307,77 @@ async function boot(): Promise<void> {
       } else if (showing === 'lookout') rig.endCloseUp();
     }
 
+    function drawAnnette(frameDt: number): void {
+      if (!hunt || !world.annette) return;
+      const { view, bubble } = world.annette;
+      const { position } = hunt.annette;
+      view.setPose(position, position, 1);
+      view.setFacing(hunt.yaw);
+      view.setMoving(hunt.walking);
+      view.update(frameDt);
+      annetteAt.copy(view.root.position);
+      const speaking = showing === 'talk';
+      bubble.visible = chapter === 'hunting' && !speaking;
+      bubble.position.set(position.x, position.y + BUBBLE_HEIGHT + 0.06 * Math.sin(clock * 2.2), position.z);
+      bubble.rotation.y = rig.pose.yaw + Math.PI;
+      // Bigger while he holds a letter: this is where it goes.
+      bubble.scale.setScalar(rules.carried ? 1.35 + 0.12 * Math.sin(clock * 6) : 1);
+    }
+
+    const eyeAt = new THREE.Vector3();
+    const lookAt = new THREE.Vector3();
+
     function render(alpha: number, frameDt: number): void {
       player.view.setPose(prev, curr, alpha);
       player.view.setFacing(facingYaw);
       const walking = Math.hypot(player.body.velocity.x, player.body.velocity.z) > 0.3;
       player.view.setMoving(walking);
       closeUpHold -= frameDt;
-      if (walking && closeUpHold <= 0 && showing === 'letter') rig.endCloseUp();
+      if (walking && closeUpHold <= 0) {
+        if (showing === 'letter') rig.endCloseUp();
+        else if (showing === 'talk') {
+          showing = null;
+          walkedOff = true;
+          rig.endCloseUp();
+        }
+      }
+      if (slide?.riding && showing !== 'slide') {
+        showing = 'slide';
+        rig.startCloseUp(SLIDE_VIEW);
+      } else if (!slide?.riding && showing === 'slide') {
+        showing = null;
+        rig.endCloseUp();
+      }
       visitLookouts(frameDt);
       player.view.setLookingUp(lookout?.lookUp ?? false);
       player.view.setCarrying(rules.carried !== null);
       player.view.update(frameDt);
       for (const b of blocks) b.view.update(frameDt);
       clock += frameDt;
-      world.update(clock, curr);
-      if (!heldTime) cycle.update(frameDt);
-      world.setSky(cycle, clock, curr);
+      drawAnnette(frameDt);
+      world.gate?.update(frameDt);
+      cutaway.update(frameDt);
 
       player.view.carryAnchor.getWorldPosition(carriedAt);
       const pose = rig.update(player.view.root.position, player.body.velocity, yawInput, frameDt, pitchInput, zoomInput);
       const eye = pose.position;
       const under = groundFromSky(physics, eye.x, eye.z);
       if (eye.y < under + 0.6) eye.y = under + 0.6;
-      applyPose(camera, pose);
+      eyeAt.copy(eye);
+      lookAt.copy(pose.lookAt);
+      cutaway.apply(eyeAt, lookAt);
+      // Grass, lamplight and shadows are only made where the camera is looking.
+      const seen = cutaway.share > 0.5 ? lookAt : player.view.root.position;
+      world.update(clock, curr, seen);
+      if (!heldTime) cycle.update(frameDt);
+      world.setSky(cycle, clock, seen);
+      camera.position.copy(eyeAt);
+      camera.lookAt(lookAt);
       if (lookFrom) {
         camera.position.copy(lookFrom.eye);
         camera.lookAt(lookFrom.at);
       }
-      world.daylight.follow(player.view.root.position);
+      world.daylight.follow(seen);
       renderer.render(scene, camera);
       const letter = letterRect();
       hud.setActionAside(letter !== null && overlaps(letter, buttonRect) && !actionReady());
@@ -218,15 +385,18 @@ async function boot(): Promise<void> {
     }
 
     /** The letter that matters now: the one he holds, or else the nearest. */
-    function nearestBlock(): (typeof blocks)[number] {
+    function nearestBlock(): (typeof blocks)[number] | null {
+      const left = blocks.filter((b) => live.includes(b.state));
+      if (left.length === 0) return null;
       const far = (b: (typeof blocks)[number]): number => (b.state.carried ? -1 : Math.hypot(b.state.position.x - curr.x, b.state.position.z - curr.z));
-      return blocks.reduce((best, b) => (far(b) < far(best) ? b : best));
+      return left.reduce((best, b) => (far(b) < far(best) ? b : best));
     }
 
     /** Pixels that letter's block covers. */
     function letterRect(): ScreenRect | null {
       const surface = renderer.domElement;
-      return boxOnScreen(nearestBlock().view.body.matrixWorld, BLOCK_SIZE, camera, surface.clientWidth, surface.clientHeight);
+      const block = nearestBlock();
+      return block && boxOnScreen(block.view.body.matrixWorld, BLOCK_SIZE, camera, surface.clientWidth, surface.clientHeight);
     }
 
     function measureButton(): void {
@@ -262,14 +432,15 @@ async function boot(): Promise<void> {
       letter: () => ({
         rect: letterRect(),
         button: { left: buttonRect.left, top: buttonRect.top, right: buttonRect.right, bottom: buttonRect.bottom },
-        ...letterSeen(camera, nearestBlock().view.body, BLOCK_SIZE, player.view.root),
+        ...letterSeen(camera, (nearestBlock() ?? blocks[0]).view.body, BLOCK_SIZE, player.view.root),
       }),
       state: () => ({
         player: { ...player.body.position },
         grounded: player.body.grounded,
         focus: rules.focus?.kind === 'block' ? rules.focus.block.id : null,
         carried: rules.carried?.id ?? null,
-        block: { ...nearestBlock().state.position },
+        block: nearestBlock()?.state.position ?? null,
+        hunt: hunt && { wanted: hunt.wanted, x: hunt.annette.position.x, z: hunt.annette.position.z, left: live.length, chapter },
         riding: slide?.riding ?? false,
         lookout: lookout?.name ?? null,
         camera: { position: { ...rig.pose.position }, lookAt: { ...rig.pose.lookAt }, yaw: rig.pose.yaw, distance: rig.pose.distance, closeUp: rig.inCloseUp },
@@ -287,9 +458,16 @@ async function boot(): Promise<void> {
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     hud.hideOverlay();
+    loop.start();
+    // She speaks first, and a browser stays silent until something is pressed: hence the play button.
+    if (hunt && !params.has('noui')) {
+      const key = new Promise<void>((resolve) => window.addEventListener('keydown', () => resolve(), { once: true }));
+      await Promise.race([hud.waitForStart(), key]);
+      hud.hideOverlay();
+    }
     hud.setActionVisible(!params.has('noui'));
     measureButton();
-    loop.start();
+    startHunt();
     if (params.has('fps')) {
       showFpsCounter(ui, () => `${canvas.width}x${canvas.height}  ${Math.round(renderer.info.render.triangles / 1000)}k tris`);
     }

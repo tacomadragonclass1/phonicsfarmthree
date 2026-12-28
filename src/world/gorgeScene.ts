@@ -70,16 +70,20 @@ export const GORGE: ScenePlan = {
   start: { x: -8, z: 18, yaw: 160 },
   letters: [
     { letter: 's', model: 'blockS', x: gorge.hut.x + 0.4, z: gorge.hut.z - 0.1 },
-    { letter: 'm', model: 'block', x: 19.2, z: 13 },
-    { letter: 't', model: 'blockT', x: gorge.gate.x, z: gorge.gate.z - 0.35 },
-    { letter: 'a', model: 'blockA', x: 5.9, z: 20.0 },
+    { letter: 'm', model: 'block', x: 19.2, z: 13, raised: true },
+    { letter: 't', model: 'blockT', x: 24.4, z: -0.9, raised: true },
+    { letter: 'a', model: 'blockA', x: 5.9, z: 20.0, raised: true },
   ],
+  // Beside the path and clear of it: Chuck starts next to her.
+  annette: [[-9.4, 16.4], [-7.8, 15.4], [-7.2, 12.5], [-4.2, 8.6], [0.6, 6.2], [4.6, 6.1], [8.6, 6.0], [13, 7.4], [18.4, 4.2], [21.6, -0.7]].map(([x, z]) => ({ x, z })),
+  gate: { x: gorge.gate.x, z: gorge.gate.z, shot: { eye: [gorge.gate.x, 3.0, 6.2], at: [gorge.gate.x, 1.7, gorge.gate.z] } },
   bounds: gorge.bounds,
   house: { model: 'hut', x: gorge.hut.x, y: top + 0.12, z: gorge.hut.z, halfWidth: gorge.hut.halfWidth, halfDepth: gorge.hut.halfDepth, door: [gorge.hut.door[0], gorge.hut.door[1]] },
   lookouts: [
     { name: 'arriving', west: -10, east: -6, north: 16, south: 20, rest: Infinity, shot: { distance: 14, pitch: 8 * DEG, lookHeight: 5 } },
     { name: 'under Mill Rock', west: -9.6, east: -4.4, north: 1.2, south: 5.6, seconds: 2.8, lookUp: true, shot: { distance: 12.5, pitch: 1 * DEG, lookHeight: 4.5 } },
     { name: 'the windmill', west: -16.6, east: -9.4, north: -14, south: -7.4, seconds: 2.8, lookUp: true, shot: { distance: 11, pitch: 2 * DEG, lookHeight: 4 } },
+    { name: 'the moon gate', west: 20.8, east: 25.6, north: -2.4, south: 1.8, shot: { distance: 7.5, pitch: 13 * DEG, lookHeight: 1.5 } },
     { name: 'the footbridge', west: 1.6, east: 7.8, north: 4.8, south: 7.3, shot: { distance: 13, pitch: 9 * DEG, lookHeight: 4 } },
     { name: 'the rope bridge', west: -5.8, east: 4.4, north: -12.6, south: -9.8, shot: { distance: 15, pitch: 17 * DEG, lookHeight: 0.6 } },
   ],

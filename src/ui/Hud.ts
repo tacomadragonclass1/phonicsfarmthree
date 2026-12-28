@@ -177,7 +177,7 @@ export class Hud implements Disposable {
 
     this.removeOverlay();
     const overlay = this.doc.createElement('div');
-    overlay.className = 'overlay';
+    overlay.className = kind === 'start' ? 'overlay is-clear' : 'overlay';
     overlay.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     const panel = this.doc.createElement('div');
     panel.className = 'overlay-panel';

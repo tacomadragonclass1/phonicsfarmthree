@@ -11,7 +11,14 @@ const CARRY_RATE = 14;
 /** Head tipped back to see something high, and how fast. */
 const LOOK_UP = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0, 0));
 const LOOK_RATE = 5;
+/** Arms flung up, and two hops with it. */
+const CHEER_POSE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-2.7, 0, 0));
+const CHEER_SECONDS = 1.3;
+const CHEER_HOP = 0.16;
+/** Small nods while speaking, radians. */
+const NOD = 0.07;
 const STRAIGHT = new THREE.Quaternion();
+const ACROSS = new THREE.Vector3(1, 0, 0);
 const DEFAULT_CARRY_OFFSET: [number, number, number] = [0, 0.9, 0.7];
 
 export interface CharacterViewOptions {
@@ -36,7 +43,12 @@ export class CharacterView implements Updatable, Disposable {
   private readonly head: THREE.Object3D | null;
   private readonly headPose = new THREE.Quaternion();
   private readonly tilt = new THREE.Quaternion();
+  private readonly nod = new THREE.Quaternion();
+  private readonly model: THREE.Object3D;
   private lookingUp = false;
+  private talking = false;
+  private talkTime = 0;
+  private cheerLeft = 0;
   private lift = 0;
   private reach = 0;
   private carrying = false;
@@ -56,6 +68,7 @@ export class CharacterView implements Updatable, Disposable {
     this.carryAnchor.name = 'CarryAnchor';
     const offset = options.carryOffset ?? DEFAULT_CARRY_OFFSET;
     this.carryAnchor.position.set(offset[0], offset[1], offset[2]);
+    this.model = options.model;
     this.root.add(options.model);
     this.root.add(this.carryAnchor);
 
@@ -107,6 +120,15 @@ export class CharacterView implements Updatable, Disposable {
     this.lookingUp = up;
   }
 
+  setTalking(talking: boolean): void {
+    this.talking = talking;
+  }
+
+  /** Arms up and two happy hops. */
+  cheer(): void {
+    this.cheerLeft = CHEER_SECONDS;
+  }
+
   update(frameDt: number): void {
     // The mixer does not rewrite a value it thinks is unchanged, so it must find its own pose here, not ours.
     this.arms.forEach((arm, i) => arm.quaternion.copy(this.clipPose[i]));
@@ -119,6 +141,15 @@ export class CharacterView implements Updatable, Disposable {
     if (this.reach > 0.001) {
       for (const arm of this.arms) arm.quaternion.slerp(CARRY_POSE, this.reach);
     }
+    this.cheerLeft = Math.max(0, this.cheerLeft - frameDt);
+    const cheer = 1 - this.cheerLeft / CHEER_SECONDS;
+    this.model.position.y = this.cheerLeft > 0 ? CHEER_HOP * Math.abs(Math.sin(2 * Math.PI * cheer)) : 0;
+    if (this.cheerLeft > 0) {
+      const raise = Math.min(1, 6 * cheer, 6 * (1 - cheer));
+      for (const arm of this.arms) arm.quaternion.slerp(CHEER_POSE, raise);
+    }
+    this.talkTime = this.talking ? this.talkTime + frameDt : 0;
+    if (this.talking) this.head?.quaternion.multiply(this.nod.setFromAxisAngle(ACROSS, NOD * Math.sin(this.talkTime * 8)));
     this.lift = damp(this.lift, this.lookingUp ? 1 : 0, LOOK_RATE, frameDt);
     if (this.lift > 0.001) this.head?.quaternion.multiply(this.tilt.slerpQuaternions(STRAIGHT, LOOK_UP, this.lift));
     if (this.facingSet) {

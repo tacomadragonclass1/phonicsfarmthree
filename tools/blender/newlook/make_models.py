@@ -652,21 +652,9 @@ def head_shape():
     return bm
 
 
-def chuck():
-    m = g.reset()
-
-    # --- head -------------------------------------------------------------
-    bm = head_shape()
-    tree_ = BVHTree.FromBMesh(bm)
-    head = g.from_bmesh(bm, c.SKIN, smooth=True)
-
-    def flush(p, n, paint):
-        if n.y > -0.1:
-            return paint
-        d = min(math.hypot(p.x - sx * 0.245, (p.z - HEAD_Z + 0.115) * 1.25) for sx in (-1, 1))
-        return paint.blend(c.BLUSH, 0.55 * smooth(0.12, 0.04, d))
-
-    head.recolour(flush)
+def face_tools(source):
+    """Lays paint on the front of a head: a point on its face, and an oval that follows its curve."""
+    tree_ = source if isinstance(source, BVHTree) else BVHTree.FromBMesh(source)
 
     def on_face(x, z, lift):
         hit, normal, _, _ = tree_.ray_cast(Vector((x, -3, z)), Vector((0, 1, 0)))
@@ -689,6 +677,26 @@ def chuck():
             faces += [(a0 + i, b0 + i, b0 + (i + 1) % seg, a0 + (i + 1) % seg) for i in range(seg)]
         return part.add(verts, normals, [paint] * len(verts), faces)
 
+    return on_face, oval
+
+
+def chuck():
+    m = g.reset()
+
+    # --- head -------------------------------------------------------------
+    bm = head_shape()
+    tree_ = BVHTree.FromBMesh(bm)
+    head = g.from_bmesh(bm, c.SKIN, smooth=True)
+
+    def flush(p, n, paint):
+        if n.y > -0.1:
+            return paint
+        d = min(math.hypot(p.x - sx * 0.245, (p.z - HEAD_Z + 0.115) * 1.25) for sx in (-1, 1))
+        return paint.blend(c.BLUSH, 0.55 * smooth(0.12, 0.04, d))
+
+    head.recolour(flush)
+
+    on_face, oval = face_tools(tree_)
     eye_z = HEAD_Z + 0.035
     for sx in (-1, 1):
         head.join(oval(sx * 0.094, eye_z, 0.088, 0.112, c.WHITE, 0.006))
@@ -799,8 +807,8 @@ def chuck():
     g.export(os.path.join(OUT, 'chuck.glb'))
 
 
-def animate(parts):
-    """Rigid puppet animation: no skeleton, so nothing to skin on a slow laptop."""
+def animate(parts, stride=1.0):
+    """Rigid puppet animation: no skeleton, so nothing to skin on a slow laptop. `stride` shortens the steps, for a skirt."""
     scene = bpy.context.scene
     scene.render.fps = 30
     rest = {name: obj.location.copy() for name, obj in parts.items()}
@@ -837,10 +845,10 @@ def animate(parts):
         return {
             'body': ((4, 5 * s, 6 * s), (0, 0, 0.026 * (1 - two) / 2 + 0.004)),
             'head': ((-4 + 2 * two, -8 * s, -5 * s), (0, 0, 0)),
-            'armL': ((40 * s, -14, 0), (0, 0, 0)),
-            'armR': ((-40 * s, 14, 0), (0, 0, 0)),
-            'legL': ((-42 * s, 0, 0), (0, 0, 0.03 * max(0, math.cos(a)))),
-            'legR': ((42 * s, 0, 0), (0, 0, 0.03 * max(0, -math.cos(a)))),
+            'armL': ((40 * stride * s, -14, 0), (0, 0, 0)),
+            'armR': ((-40 * stride * s, 14, 0), (0, 0, 0)),
+            'legL': ((-42 * stride * s, 0, 0), (0, 0, 0.03 * max(0, math.cos(a)))),
+            'legR': ((42 * stride * s, 0, 0), (0, 0, 0.03 * max(0, -math.cos(a)))),
         }[part]
 
     clip('idle', 60, idle)
@@ -853,8 +861,9 @@ BUILDERS = {'block_s': lambda: block('s'), 'block_t': lambda: block('t'), 'block
 
 if __name__ == '__main__':
     import gorge_models  # noqa: E402  (it builds on this file)
+    import people_models  # noqa: E402
     import village_models  # noqa: E402
-    BUILDERS.update({**gorge_models.BUILDERS, **village_models.BUILDERS})
+    BUILDERS.update({**gorge_models.BUILDERS, **village_models.BUILDERS, **people_models.BUILDERS})
     names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     os.makedirs(OUT, exist_ok=True)
     for name in names or BUILDERS:

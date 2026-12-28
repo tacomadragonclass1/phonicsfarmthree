@@ -87,6 +87,11 @@ export class AudioEngine implements ClipBackend, Disposable {
   play(key: string, onEnded: () => void): ClipHandle {
     const buffer = this.buffers.get(key.toLowerCase());
     if (!buffer || this.disposed) return NOOP_HANDLE;
+    if (this.silenced) {
+      // The context is asleep and would never report an end, and the game waits for her to finish speaking.
+      const timer = setTimeout(onEnded, buffer.duration * 1000);
+      return { stop: () => clearTimeout(timer) };
+    }
 
     const source = this.context.createBufferSource();
     source.buffer = buffer;
