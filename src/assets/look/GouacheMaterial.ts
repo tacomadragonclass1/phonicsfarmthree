@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLOW_MARK, LAMP_VERTEX, NIGHT, NIGHT_FRAGMENT } from './night';
 import { HAZE_FRAGMENT, HAZE_PARS, LOW_MIST } from './mist';
 
 /** The GLB attribute holding each vertex's colour out of the sun. COLOR_0 is its colour in the sun. */
@@ -13,6 +14,8 @@ export interface GouacheOptions {
   brush?: number;
   /** Soft green the paint is lifted towards: dark things far off would otherwise haze to grey. */
   wash?: number;
+  /** How much of its daylight colour it keeps at night, 0..1: letters and people must stay readable. */
+  keep?: number;
 }
 
 const VERTEX = /* glsl */ `
@@ -22,13 +25,17 @@ varying vec3 vShade;
 varying vec3 vNormalV;
 varying vec3 vViewV;
 varying vec3 vWorld;
+varying vec3 vLamp;
+varying float vGlow;
+${LAMP_VERTEX}
 #include <common>
 #include <color_pars_vertex>
 #include <fog_pars_vertex>
 #include <shadowmap_pars_vertex>
 void main() {
   #include <color_vertex>
-  vShade = ${SHADE_ATTRIBUTE};
+  vGlow = step(${GLOW_MARK / 2}.0, ${SHADE_ATTRIBUTE}.r);
+  vShade = ${SHADE_ATTRIBUTE} - vec3(${GLOW_MARK}.0 * vGlow, 0.0, 0.0);
   #ifdef USE_INSTANCING_COLOR
     vShade *= instanceColor.rgb;
   #endif
@@ -44,6 +51,7 @@ void main() {
   worldPosition = modelMatrix * worldPosition;
   vWorld = worldPosition.xyz;
   vViewV = -mvPosition.xyz;
+  vLamp = lampLight(vWorld, inverseTransformDirection(normalize(transformedNormal), viewMatrix));
   #include <shadowmap_vertex>
   #include <fog_vertex>
 }
@@ -58,6 +66,11 @@ uniform float uBrush;
 uniform float uWash;
 uniform vec3 uTint;
 uniform float uTintAmount;
+uniform float uKeep;
+varying vec3 vLamp;
+varying float vGlow;
+uniform float uLampsOn;
+${NIGHT_FRAGMENT}
 varying vec3 vShade;
 varying vec3 vNormalV;
 varying vec3 vViewV;
@@ -127,6 +140,12 @@ void main() {
   }
   colour = mix(colour, uTint, uTintAmount * pale);
   colour = mix(colour, vec3(0.20, 0.52, 0.30), uWash);
+  colour *= uSunTint;
+  if (uLampsOn > 0.0) {
+    vec3 dark = mix(moonlit(colour), colour * vec3(0.62, 0.70, 0.86), uKeep);
+    colour = mix(colour, dark, uNight) + vColor.rgb * vLamp * (1.0 - 0.55 * uKeep) * (0.25 + 0.75 * uNight);
+    colour = mix(colour, vColor.rgb * 1.08 + vec3(0.10, 0.05, 0.0), vGlow * uLampsOn);
+  }
   gl_FragColor = vec4(colour, 1.0);
   #include <colorspace_fragment>
   ${HAZE_FRAGMENT}
@@ -152,6 +171,7 @@ export class GouacheMaterial extends THREE.ShaderMaterial {
           uRim: { value: options.rim ?? 0 },
           uBrush: { value: options.brush ?? 0 },
           uWash: { value: options.wash ?? 0 },
+          uKeep: { value: options.keep ?? 0 },
           uTint: { value: new THREE.Color(1, 0.82, 0.2) },
           uTintAmount: { value: 0 },
         },
@@ -162,6 +182,7 @@ export class GouacheMaterial extends THREE.ShaderMaterial {
       side: THREE.DoubleSide,
     });
     this.uniforms.uLowMist = LOW_MIST;
+    Object.assign(this.uniforms, NIGHT);
     // Cards are single planes; both faces must block the sun.
     this.shadowSide = THREE.DoubleSide;
   }

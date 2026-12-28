@@ -853,7 +853,8 @@ BUILDERS = {'block_s': lambda: block('s'), 'block_t': lambda: block('t'), 'block
 
 if __name__ == '__main__':
     import gorge_models  # noqa: E402  (it builds on this file)
-    BUILDERS.update(gorge_models.BUILDERS)
+    import village_models  # noqa: E402
+    BUILDERS.update({**gorge_models.BUILDERS, **village_models.BUILDERS})
     names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     os.makedirs(OUT, exist_ok=True)
     for name in names or BUILDERS:

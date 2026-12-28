@@ -207,6 +207,48 @@ export const MODELS = {
     blocksCamera: false,
     castsShadow: true,
   },
+  teaHouse: {
+    url: 'assets/models/tea_house.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [2.2, 2.4, 1.7], offset: [0, 2.4, 0.1] },
+    blocksCamera: true,
+    castsShadow: true,
+  },
+  whiteHouse: {
+    url: 'assets/models/white_house.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [2.2, 1.8, 1.7], offset: [0, 1.8, 0.1] },
+    blocksCamera: true,
+    castsShadow: true,
+  },
+  stiltHouse: {
+    url: 'assets/models/stilt_house.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [2.1, 1.8, 1.8], offset: [0, 1.8, 0.1] },
+    blocksCamera: true,
+    castsShadow: true,
+  },
+  roundHouse: {
+    url: 'assets/models/round_house.glb',
+    clips: [],
+    collider: { kind: 'cylinder', radius: 1.85, height: 4, offset: [0, 2, 0] },
+    blocksCamera: true,
+    castsShadow: true,
+  },
+  lotus: {
+    url: 'assets/models/lotus.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: false,
+  },
+  lanternStrings: {
+    url: 'assets/models/lantern_strings.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
 } as const satisfies Record<string, ModelEntry>;
 
 export type ModelId = keyof typeof MODELS;

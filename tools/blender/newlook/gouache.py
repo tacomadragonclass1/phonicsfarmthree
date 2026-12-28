@@ -42,6 +42,11 @@ class Paint:
     def times(self, k):
         return Paint(tuple(c * k for c in self.sun), tuple(c * k for c in self.shade))
 
+    def lamp(self):
+        """The same paint, marked to glow after dark (GLOW_MARK in the game's night.ts). Use as is: blending would spoil the mark."""
+        s = mix(self.shade, self.sun, 0.6)
+        return Paint(self.sun, (s[0] + 4, s[1], s[2]))
+
     def edge(self, t=0.26):
         """The pale highlight a bevelled edge catches."""
         return Paint(mix(self.sun, rgb('#fff4d6'), t), mix(self.shade, self.sun, 0.35))

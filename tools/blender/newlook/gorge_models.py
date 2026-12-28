@@ -430,7 +430,7 @@ def gorge_water():
 
 def lantern(size=1.0):
     p = Part()
-    glow = Paint(c.LANTERN.sun, c.LANTERN.blend(c.GLOW, 0.2).sun)
+    glow = c.LANTERN.lamp()
     p.join(g.lathe([(0.03, -0.2), (0.13, -0.15), (0.17, 0), (0.13, 0.15), (0.03, 0.2)], 8, [c.STRAW, glow, glow, c.STRAW], smooth=False))
     p.join(g.tube((0, 0, 0.19), (0, 0, 0.36), 0.012, 0.012, c.TIMBER_DARK, 4))
     p.join(g.tube((0, 0, -0.34), (0, 0, -0.19), 0.03, 0.012, c.STRAW, 5))
@@ -651,8 +651,8 @@ def moon_gate(rng):
         a = i * 2.4
         x, z = gate['x'] + 0.98 * math.cos(a), gate['back'] + 0.45 + 0.25 * math.sin(a)
         h = rng.uniform(0.5, 1.35)
-        glow = Paint(c.CRYSTAL.sun, c.CRYSTAL.blend(c.GLOW, 0.1).sun).times(rng.uniform(0.85, 1.05))
-        p.join(g.lathe([(0.10, 0), (0.15, h * 0.72), (0, h)], 6, [glow, glow.edge(0.5)]), T(at(x, -0.05, z)) @ rot('Y', 16 * math.cos(a)) @ rot('X', -10))
+        glow = c.CRYSTAL.times(rng.uniform(0.85, 1.05)).lamp()
+        p.join(g.lathe([(0.10, 0), (0.15, h * 0.72), (0, h)], 6, [glow, c.CRYSTAL.edge(0.4).lamp()]), T(at(x, -0.05, z)) @ rot('Y', 16 * math.cos(a)) @ rot('X', -10))
     return p
 
 
@@ -668,13 +668,14 @@ def gorge_wood():
 
 # -------------------------------------------------------------- buildings ---
 
-def tiled_roof(half_w, half_d, rise, sweep, rows, rng):
-    """A hipped roof that sweeps up at its corners, in overlapping rows of tiles."""
+def tiled_roof(half_w, half_d, rise, sweep, rows, rng, tile=c.TILE, light=c.TILE_LIGHT, cut=1.0):
+    """A hipped roof that sweeps up at its corners, in overlapping rows of tiles. `cut` below 1 leaves it a skirt, for another storey to stand in."""
     p = Part()
     per_side = 8
 
     def ring(t):
         """Points round the roof at height fraction t: 0 the eaves, 1 the ridge."""
+        t *= cut
         w = gorge.lerp(half_w, half_w - half_d * 0.92, t)
         d = gorge.lerp(half_d, 0.10, t)
         z = rise * t ** 1.45
@@ -695,12 +696,14 @@ def tiled_roof(half_w, half_d, rise, sweep, rows, rng):
             n = (quad[1] - quad[0]).cross(quad[3] - quad[0]).normalized()
             if n.z < 0:
                 n = -n
-            tone = c.TILE.blend(c.TILE_LIGHT, rng.random()).times(rng.uniform(0.95, 1.04))
+            tone = tile.blend(light, rng.random()).times(rng.uniform(0.95, 1.04))
             p.add(quad, [n] * 4, [tone] * 4, [(0, 1, 2, 3)])
             out = Vector((n.x, n.y, 0)).normalized() if abs(n.x) + abs(n.y) > 1e-3 else UP
-            p.add([low[i] - UP * 0.02, low[j] - UP * 0.02, quad[1], quad[0]], [out] * 4, [c.TILE_LIGHT.edge(0.2)] * 4, [(0, 1, 2, 3)])
+            p.add([low[i] - UP * 0.02, low[j] - UP * 0.02, quad[1], quad[0]], [out] * 4, [light.edge(0.2)] * 4, [(0, 1, 2, 3)])
     eaves = ring(0)
     p.add([v - UP * 0.02 for v in eaves], [-UP] * len(eaves), [c.TIMBER_DARK] * len(eaves), [tuple(range(len(eaves)))])
+    if cut < 1:
+        return p
     ridge = half_w - half_d * 0.92
     p.join(g.box((2 * ridge + 0.5, 0.24, 0.22), c.STRAW, 0.05), T((0, 0, rise - 0.04)))
     for s in (-1, 1):
@@ -734,7 +737,7 @@ def hut():
     # The door stands open.
     base.join(g.box((0.10, 1.05, 1.62), c.DOOR, 0.03), T((left - 0.06, -d - 0.52, 0.06)) @ rot('Z', -18))
     # A round lit window with a flower box.
-    lit = Paint(c.GLOW.sun, c.GLOW.sun)
+    lit = c.GLOW.lamp()
     front.join(g.lathe([(0, 0), (0.55, 0), (0.55, 0.09), (0.42, 0.11), (0.42, 0.06), (0, 0.06)], 16,
                        [c.TIMBER, c.TIMBER, c.TIMBER.edge(), c.TIMBER, lit]), T((1.15, -d - 0.03, 1.22)) @ rot('X', 90))
     for x in (-1, 1):
@@ -758,7 +761,7 @@ def hut():
     base.join(g.box((0.7, 0.36, 0.16), c.CREAM, 0.06), T((1.72, 1.42, 0.44)))
     base.join(g.box((0.95, 0.12, 0.85), c.TIMBER_DARK, 0.04), T((1.72, 1.72, 0.08)))
     base.join(g.lathe([(0.08, 0), (0.08, 0.5), (0.42, 0.52), (0.42, 0.6), (0, 0.6)], 12, [c.TIMBER, c.TIMBER, c.HONEY, c.HONEY.edge()]), T((-1.72, 1.2, 0.08)))
-    base.join(g.lathe([(0.12, 0), (0.14, 0.2), (0, 0.34)], 8, [lit, lit.edge()]), T((-1.72, 1.2, 0.68)))
+    base.join(g.lathe([(0.12, 0), (0.14, 0.2), (0, 0.34)], 8, [lit, lit]), T((-1.72, 1.2, 0.68)))
     base.join(g.box((1.3, 0.24, 0.07), c.TIMBER, 0.015), T((-0.3, d - 0.24, 1.42)))
     for i in range(6):
         base.join(g.box((0.13, 0.17, 0.30 + 0.05 * (i % 3)), (c.RED, c.BLUE, c.STRAW, c.TILE, c.BLOSSOM, c.CREAM)[i], 0.012), T((-0.78 + i * 0.17, d - 0.24, 1.48)))
@@ -787,7 +790,7 @@ def windmill():
     p.join(prism(door, -0.18, 0.1, c.DOOR, 0.03), T((0, -1.62, 0.04)))
     for z, y in ((2.5, -1.36), (3.55, -1.18)):
         p.join(g.lathe([(0, 0), (0.30, 0), (0.30, 0.08), (0.21, 0.08), (0.21, 0.05), (0, 0.05)], 12,
-                       [c.TIMBER, c.TIMBER, c.TIMBER, c.TIMBER, Paint(c.GLOW.sun, c.GLOW.sun)]), T((0, y, z)) @ rot('X', 84))
+                       [c.TIMBER, c.TIMBER, c.TIMBER, c.TIMBER, c.GLOW.lamp()]), T((0, y, z)) @ rot('X', 84))
     g.to_object('tower', p, m)
 
     s = Part()

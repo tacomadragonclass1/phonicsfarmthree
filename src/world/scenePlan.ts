@@ -13,6 +13,8 @@ export interface Placement {
   scale?: number;
   /** Set only for things that do not stand on the walkable ground. */
   y?: number;
+  /** Half width and depth of the floor grass must not grow through. */
+  floor?: readonly [number, number];
 }
 
 export interface LetterSpot { letter: string; model: ModelId; x: number; z: number }
@@ -66,6 +68,8 @@ export interface ScenePlan {
   scenery?: readonly ModelId[];
   /** Strips grass must not grow through: bridges and stepping stones. */
   bare?: readonly { from: readonly number[]; to: readonly number[]; width: number }[];
+  /** Where fireflies hover at night, x and z. */
+  fireflies?: readonly (readonly [number, number])[];
   water?: ModelId;
   mist?: readonly MistBank[];
   house?: OpenHouse;

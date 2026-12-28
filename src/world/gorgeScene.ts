@@ -5,13 +5,13 @@ import type { Placement, ScenePlan } from './scenePlan';
  * PHONEME VILLAGE in a misty river gorge, among steep limestone towers. The land,
  * towers, water, boardwalk and bridges are gorge.json, modelled by tools/blender/newlook.
  *
- *   south-west  THE VILLAGE: Annette's circle and three cottages by the river; Chuck starts here
+ *   south-west  THE VILLAGE: Annette's circle and the houses by the river; Chuck starts here
  *   north-west  MILL ROCK: a rickety boardwalk up its face to the windmill
  *   north-east  COTTAGE ROCK: reached only by the rope bridge from Mill Rock; a slide home
  *   east        over the stone footbridge: THE COPSE, and THE MOON GATE before its grotto
  *   south       THE ISLAND in the pool, over stepping stones
  *
- * The three village cottages are stand-ins until the real buildings are made.
+ * The village's houses are the tea house, the white house and the fisher's hut; a round thatched one stands over the river.
  */
 const DEG = Math.PI / 180;
 const thing = (model: Placement['model']) => (x: number, z: number, scale = 1, yaw = (x * 47 + z * 31) % 360): Placement =>
@@ -22,7 +22,8 @@ const blossom = thing('blossomTree');
 const bush = thing('lightBush');
 const gold = thing('lightGold');
 const rock = thing('rock');
-const cottage = (x: number, z: number, yaw: number): Placement => ({ id: `cottage ${x},${z}`, model: 'cottage', x, z, yaw });
+const house = (model: Placement['model'], x: number, z: number, yaw: number): Placement => ({ id: model, model, x, z, yaw, floor: [2.3, 1.9] });
+const lotus = (x: number, z: number): Placement => ({ ...thing('lotus')(x, z, 1.15), y: gorge.water + 0.02 });
 
 const top = gorge.towers[1].height;
 
@@ -30,7 +31,8 @@ export const GORGE: ScenePlan = {
   ground: 'gorgeLand',
   ownFloor: true,
   evenGrass: true,
-  scenery: ['gorgeRocks', 'gorgeFar', 'gorgeWood'],
+  scenery: ['gorgeRocks', 'gorgeFar', 'gorgeWood', 'lanternStrings'],
+  fireflies: [[-10, 12], [-4.5, 6.5], [-6, 20], [-12, 5], [18, 14], [20, 11.5], [17, 9.5], [21.5, 1.5], [24, 0.5], [10, 9], [9.5, 0.5], [15, 17], [-17, 13], [6.4, 19.6], [-1.5, 11.5], [19, 6]],
   bare: [gorge.footbridge, gorge.stones],
   water: 'gorgeWater',
   air: { haze: '#dff0ea', skyTop: '#a9dde0', near: 26, far: 138, skyRise: 0.42, lowMist: [0.72, 0.5, 5.5] },
@@ -47,7 +49,8 @@ export const GORGE: ScenePlan = {
   ],
   placements: [
     // The village, tucked between the rock and the river.
-    cottage(-14.4, 9, 12), cottage(-16.2, 16.2, 28), cottage(-2.4, 14.4, -14),
+    house('whiteHouse', -14.2, 9.2, 14), house('teaHouse', -15.8, 16.6, 30), house('stiltHouse', -2.4, 14.6, -8), house('roundHouse', 12.4, 13.4, 10),
+    lotus(4.2, 11.6), lotus(3.2, 14.8), lotus(7.4, 15.6), lotus(9.6, 22.6), lotus(3.6, 22.4), lotus(5.4, 9.6), lotus(2.4, 0.2), lotus(0.6, -6.5),
     round(-11.2, 11, 0.8), round(-18.6, 20.6, 0.95), blossom(-0.8, 10.4, 0.85), bamboo(-18.8, 12.4), bamboo(-19, 23.2, 0.9),
     bush(-11.2, 21.4), gold(-5, 11.4, 0.9), bush(-10.6, 6, 0.8), gold(-12.8, 20.4), bush(-17.6, 6.2), bush(-3.6, 23.4, 0.8), rock(-4.8, 5.4, 1.2), rock(-2.6, 10.6),
     bamboo(-3.2, 2.4, 0.8), bush(-1.2, 4.0, 0.7),
@@ -76,6 +79,7 @@ export const GORGE: ScenePlan = {
   lookouts: [
     { name: 'arriving', west: -10, east: -6, north: 16, south: 20, rest: Infinity, shot: { distance: 14, pitch: 8 * DEG, lookHeight: 5 } },
     { name: 'under Mill Rock', west: -9.6, east: -4.4, north: 1.2, south: 5.6, seconds: 2.8, lookUp: true, shot: { distance: 12.5, pitch: 1 * DEG, lookHeight: 4.5 } },
+    { name: 'the windmill', west: -16.6, east: -9.4, north: -14, south: -7.4, seconds: 2.8, lookUp: true, shot: { distance: 11, pitch: 2 * DEG, lookHeight: 4 } },
     { name: 'the footbridge', west: 1.6, east: 7.8, north: 4.8, south: 7.3, shot: { distance: 13, pitch: 9 * DEG, lookHeight: 4 } },
     { name: 'the rope bridge', west: -5.8, east: 4.4, north: -12.6, south: -9.8, shot: { distance: 15, pitch: 17 * DEG, lookHeight: 0.6 } },
   ],

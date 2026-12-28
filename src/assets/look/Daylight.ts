@@ -16,6 +16,8 @@ export interface Daylight {
   sun: THREE.DirectionalLight;
   /** Re-centres the shadows and the sky on the player. */
   follow(target: THREE.Vector3): void;
+  /** Recolours the sky, and brings out the stars. */
+  setSky(haze: THREE.Color, top: THREE.Color, night: number, time: number): void;
 }
 
 /** The air of a place: what far things fade into, and how thick it is. */
@@ -44,12 +46,27 @@ function createSky(air: Atmosphere): THREE.Mesh {
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uTop: { value: new THREE.Color(air.skyTop) }, uHaze: { value: new THREE.Color(air.haze) }, uRise: { value: air.skyRise } },
+    uniforms: { uTop: { value: new THREE.Color(air.skyTop) }, uHaze: { value: new THREE.Color(air.haze) }, uRise: { value: air.skyRise }, uNight: { value: 0 }, uTime: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uRise; uniform vec3 uTop; uniform vec3 uHaze; varying vec3 vDir;
+    fragmentShader: `uniform float uRise; uniform vec3 uTop; uniform vec3 uHaze; uniform float uNight; uniform float uTime; varying vec3 vDir;
+      float hash(vec3 p) { return fract(sin(dot(p, vec3(41.3, 289.1, 77.7))) * 43758.5); }
       void main() {
         float up = normalize(vDir).y;
-        gl_FragColor = vec4(mix(uHaze, uTop, smoothstep(-0.005, uRise, up)), 1.0);
+        vec3 colour = mix(uHaze, uTop, smoothstep(-0.005, uRise, up));
+        if (uNight > 0.0) {
+          vec3 dir = normalize(vDir);
+          vec3 cell = floor(dir * 70.0);
+          float seed = hash(cell);
+          float spark = smoothstep(0.30, 0.05, length(fract(dir * 70.0) - 0.5)) * step(0.965, seed);
+          float twinkle = 0.65 + 0.35 * sin(uTime * (1.0 + 2.0 * fract(seed * 91.0)) + seed * 400.0);
+          colour += vec3(0.9, 0.95, 1.0) * spark * twinkle * uNight * smoothstep(0.10, 0.28, up);
+          // A big storybook moon, in the gap where the river comes from.
+          float moon = acos(clamp(dot(dir, normalize(vec3(0.025, 0.27, -1.0))), -1.0, 1.0));
+          float face = smoothstep(0.062, 0.058, moon);
+          colour = mix(colour, vec3(1.0, 0.93, 0.72), face * uNight);
+          colour += vec3(0.45, 0.50, 0.50) * uNight * (1.0 - face) * exp(-moon * 9.0) * 0.55;
+        }
+        gl_FragColor = vec4(colour, 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -94,7 +111,14 @@ export function createDaylight(air: Atmosphere = CLEAR_MORNING): Daylight {
     sky.position.set(target.x, 0, target.z);
   };
   follow(new THREE.Vector3());
-  return { group, sun, follow };
+  const setSky = (haze: THREE.Color, top: THREE.Color, night: number, time: number): void => {
+    const { uniforms } = sky.material as THREE.ShaderMaterial;
+    uniforms.uHaze.value.copy(haze);
+    uniforms.uTop.value.copy(top);
+    uniforms.uNight.value = night;
+    uniforms.uTime.value = time;
+  };
+  return { group, sun, follow, setSky };
 }
 
 /** Colours are chosen as they should appear, so nothing may re-grade them. */

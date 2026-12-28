@@ -3,7 +3,7 @@ import type { BlockState, Vec3 } from './core/contracts';
 import { FixedStepLoop } from './core/FixedStepLoop';
 import { AssetLibrary, AssetLoadError } from './assets/AssetLibrary';
 import { SOUNDS } from './assets/manifest';
-import { configureRenderer } from './assets/look/Daylight';
+import { CLEAR_MORNING, configureRenderer } from './assets/look/Daylight';
 import { AudioEngine } from './audio/AudioEngine';
 import { PhonemeSequencer } from './audio/PhonemeSequencer';
 import { FollowCameraRig, screenToWorld } from './camera/FollowCameraRig';
@@ -24,6 +24,7 @@ import { showPadDebug } from './ui/padDebug';
 import { BLOCK_SIZE, blockColliderCentre, buildScene, groundFromSky } from './world/buildScene';
 import { GORGE } from './world/gorgeScene';
 import { modelsOf, type Lookout } from './world/scenePlan';
+import { DayCycle, TIMES } from './world/DayCycle';
 import { SlideRide } from './world/SlideRide';
 import { TEST_SCENE } from './world/testScene';
 import { DebugSource, installDebugHook, letterSeen } from './debug';
@@ -78,6 +79,11 @@ async function boot(): Promise<void> {
 
     const world = buildScene({ plan, scene, library, physics });
     const { player, blocks } = world;
+    // `?day`, `?dusk`, `?night`, `?dawn` hold the clock there; `?cycle` runs a whole day in a minute.
+    const heldTime = (Object.keys(TIMES) as (keyof typeof TIMES)[]).find((name) => params.has(name)) ?? (plan === TEST_SCENE ? 'day' : undefined);
+    const cycle = new DayCycle(plan.air ?? CLEAR_MORNING, params.has('cycle') ? 60 : undefined);
+    if (heldTime) cycle.set(TIMES[heldTime]);
+    else cycle.set(0);
     const viewOf = (id: string) => blocks.find((b) => b.state.id === id)?.view;
     const slide = plan.slide ? new SlideRide(plan.slide) : null;
     const sequencer = new PhonemeSequencer(audio);
@@ -191,6 +197,8 @@ async function boot(): Promise<void> {
       for (const b of blocks) b.view.update(frameDt);
       clock += frameDt;
       world.update(clock, curr);
+      if (!heldTime) cycle.update(frameDt);
+      world.setSky(cycle, clock, curr);
 
       player.view.carryAnchor.getWorldPosition(carriedAt);
       const pose = rig.update(player.view.root.position, player.body.velocity, yawInput, frameDt, pitchInput, zoomInput);

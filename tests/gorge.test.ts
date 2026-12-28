@@ -10,7 +10,7 @@ function toLine(x: number, z: number, [ax, az]: number[], [bx, bz]: number[]): n
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 }
 const solid = GORGE.placements.filter((p) => p.y === undefined);
-const reach = (model: string): number => (model === 'cottage' ? 1.9 : model === 'windmill' ? 1.75 : 0.4);
+const reach = (model: string): number => (/House$/.test(model) ? 1.7 : model === 'windmill' ? 1.75 : 0.4);
 
 describe('the gorge plan', () => {
   it('climbs all the way to Mill Rock, never steeper than 30 degrees', () => {

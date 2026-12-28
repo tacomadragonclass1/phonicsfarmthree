@@ -51,8 +51,9 @@ export function createMistBanks(banks: readonly MistBank[], colour: THREE.Color)
       }
       void main() {
         vec2 p = vAt * vec2(2.2, 1.3) + vSeed * 17.0 + vec2(uTime * 0.05, 0.0);
-        float wisps = 0.6 * blotch(p) + 0.4 * blotch(p * 2.3 + 4.0);
         float body = smoothstep(1.0, 0.1, length(vAt));
+        if (body <= 0.0 || vDepth < 12.0) discard;
+        float wisps = blotch(p * 1.35);
         float alpha = vStrength * body * smoothstep(0.12, 0.75, wisps * body + 0.25 * body) * smoothstep(12.0, 21.0, vDepth);
         gl_FragColor = vec4(uColour, alpha);
         #include <colorspace_fragment>

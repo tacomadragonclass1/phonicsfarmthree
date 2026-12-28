@@ -6,12 +6,15 @@ import { MODELS } from '../assets/manifest';
 import { CLEAR_MORNING, createDaylight, createHaze, type Daylight } from '../assets/look/Daylight';
 import { applyGouache, type GouacheMaterial } from '../assets/look/GouacheMaterial';
 import { createMistBanks } from '../assets/look/mist';
+import { findLamps, lightNearest, NIGHT } from '../assets/look/night';
 import { WaterMaterial } from '../assets/look/WaterMaterial';
 import type { CharacterBody } from '../physics/CharacterBody';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { BlockView } from './BlockView';
 import { CharacterView } from './CharacterView';
 import { staticFromSpec, worldTriangles } from './colliders';
+import type { DayCycle } from './DayCycle';
+import { createFireflies } from './Fireflies';
 import { buildRug, EVEN_RUG, RUG_RINGS, scatterTufts } from './GrassRug';
 import type { OpenHouse, ScenePlan } from './scenePlan';
 
@@ -33,6 +36,8 @@ export interface BuiltScene {
   player: { body: CharacterBody; view: CharacterView };
   blocks: { state: BlockState; view: BlockView }[];
   tuftCount: number;
+  /** Lights the place as the cycle says. */
+  setSky(cycle: DayCycle, time: number, chuck: Vec3): void;
   /** Moves water, mist and sails, and opens the house while Chuck is in it. */
   update(time: number, chuck: Vec3): void;
 }
@@ -128,7 +133,10 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   const air = plan.air ?? CLEAR_MORNING;
   const daylight = createDaylight(air);
   scene.add(daylight.group);
-  scene.fog = createHaze(air);
+  const haze = createHaze(air);
+  scene.fog = haze;
+  /** The mist banks take this very colour object. */
+  const hazeColour = new THREE.Color(air.haze);
   const moving: ((time: number, chuck: Vec3) => void)[] = [];
 
   const ground = library.instantiate(plan.ground);
@@ -149,7 +157,12 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   const tuftMaterial = applyGouache(tuftModel);
   const house = plan.house;
   const waterLine = plan.water ? meshNamed(library.get(plan.water).scene, 'water').geometry.getAttribute('position').getY(0) : -Infinity;
-  const inCottage = insideCottages(plan);
+  const cottages = insideCottages(plan);
+  const inCottage = (x: number, z: number): boolean => cottages(x, z) || plan.placements.some((p) => {
+    if (!p.floor) return false;
+    const c = Math.cos(p.yaw * DEG), s = Math.sin(p.yaw * DEG), dx = x - p.x, dz = z - p.z;
+    return Math.abs(dx * c - dz * s) < p.floor[0] && Math.abs(dx * s + dz * c) < p.floor[1];
+  });
   const covered = (x: number, z: number, y: number): boolean => y < waterLine + 0.12 || inCottage(x, z)
     || (plan.bare?.some((strip) => toStrip(x, z, strip.from, strip.to) < strip.width / 2 + 0.3) ?? false)
     || (house !== undefined && Math.abs(x - house.x) < house.halfWidth + 0.35 && Math.abs(z - house.z) < house.halfDepth + 0.35);
@@ -180,6 +193,11 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     scene.add(model);
     const entry = MODELS[place.model];
     const sails = model.getObjectByName('sails');
+    if (place.model === 'lotus') moving.push((time) => {
+      model.position.y = (place.y ?? 0) + 0.03 * Math.sin(time * 1.3 + place.x * 3);
+      model.position.x = place.x + 0.25 * Math.sin(time * 0.23 + place.z);
+      model.rotation.y = 0.4 * Math.sin(time * 0.17 + place.x);
+    });
     if (sails) moving.push((time) => { sails.rotation.z = -time * 0.45; });
     const solid = staticFromSpec(place.id, entry.collider, model, Layer.World, entry.blocksCamera);
     if (solid) physics.addStatic(solid);
@@ -207,7 +225,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   }
 
   if (plan.mist) {
-    const banks = createMistBanks(plan.mist, new THREE.Color(air.haze));
+    const banks = createMistBanks(plan.mist, hazeColour);
     scene.add(banks.mesh);
     moving.push(banks.update);
   }
@@ -257,7 +275,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
 
   const start = { x: plan.start.x, y: groundY(plan.start.x, plan.start.z) + 0.02, z: plan.start.z };
   const chuck = library.instantiate('chuck');
-  applyGouache(chuck, { ramp: [-0.25, 0.3], rim: 0.75 });
+  applyGouache(chuck, { ramp: [-0.25, 0.3], rim: 0.75, keep: 0.55 });
   const view = new CharacterView({ model: chuck, clips: library.get('chuck').clips, carryOffset: [0, 0.27, 0.50] });
   scene.add(view.root);
 
@@ -268,7 +286,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     };
     // No rim light on a block: on a face seen at an angle it would fade the letter.
     const model = library.instantiate(at.model);
-    const blockView = new BlockView({ state, model, material: applyGouache(model) });
+    const blockView = new BlockView({ state, model, material: applyGouache(model, { keep: 0.85 }) });
     scene.add(blockView.root);
     physics.addStatic({
       id: state.id, shape: { kind: 'box', halfExtents: [BLOCK_HALF, BLOCK_HALF, BLOCK_HALF] },
@@ -277,7 +295,23 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     return { state, view: blockView };
   });
 
+  // Only things that stay put: a lamp's place is worked out once.
+  const lamps = findLamps(scene.children.filter((node) => node !== view.root && !node.name.startsWith('mist')));
+  const flies = plan.fireflies ? createFireflies(plan.fireflies.map(([x, z]) => ({ x, y: groundY(x, z) + 1, z }))) : null;
+  if (flies) scene.add(flies.points);
+
   return {
+    setSky: (cycle, time, chuckAt) => {
+      const { look } = cycle;
+      NIGHT.uNight.value = look.night;
+      NIGHT.uLampsOn.value = look.lamps;
+      NIGHT.uSunTint.value.copy(look.tint);
+      hazeColour.copy(look.haze);
+      haze.color.copy(look.haze);
+      daylight.setSky(look.haze, look.skyTop, look.night, time);
+      if (look.lamps > 0) lightNearest(lamps, chuckAt);
+      flies?.update(time, look.night);
+    },
     daylight, player: { body: physics.createCharacter(start), view }, blocks, tuftCount: tufts.length,
     update: (time, chuckAt) => { for (const move of moving) move(time, chuckAt); },
   };
