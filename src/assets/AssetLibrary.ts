@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { Disposable } from '../core/contracts';
+import { retrying } from '../core/retrying';
 import { MODELS, type ModelId } from './manifest';
 
 /** Texture anisotropy the game wants for ground and wall textures. */
@@ -39,6 +40,8 @@ export interface AssetLibraryOptions {
   baseUrl?: string;
   /** Loader; a real GLTFLoader by default so tests can inject a fake. */
   loader?: GltfLoaderLike;
+  /** Milliseconds before each new try at a failed download; none by default. */
+  retryWaits?: readonly number[];
 }
 
 /** Reads Vite's base only when the caller did not pass one, so Node callers
@@ -69,6 +72,7 @@ function texturesOf(material: THREE.Material): unknown[] {
 export class AssetLibrary implements Disposable {
   private readonly baseUrl: string;
   private readonly loader: GltfLoaderLike;
+  private readonly retryWaits: readonly number[];
   private readonly loaded = new Map<ModelId, LoadedModel>();
   /** One promise per id, so two concurrent loads fetch at most once. */
   private readonly inflight = new Map<ModelId, Promise<LoadedModel>>();
@@ -80,6 +84,7 @@ export class AssetLibrary implements Disposable {
   constructor(options: AssetLibraryOptions = {}) {
     this.baseUrl = options.baseUrl ?? defaultBaseUrl();
     this.loader = options.loader ?? new GLTFLoader();
+    this.retryWaits = options.retryWaits ?? [];
   }
 
   /** Full url the loader would be given for a model. */
@@ -150,8 +155,7 @@ export class AssetLibrary implements Disposable {
     if (existing) return existing;
 
     const url = this.urlFor(id);
-    const promise = this.loader
-      .loadAsync(url)
+    const promise = retrying(() => this.loader.loadAsync(url), this.retryWaits)
       .then((result) => this.adopt(id, url, result.scene, result.animations))
       .catch((error: unknown) => {
         // Forget the failed promise so the id can be retried.

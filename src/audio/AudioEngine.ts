@@ -1,3 +1,4 @@
+import { retrying } from '../core/retrying';
 import type { Disposable } from '../core/contracts';
 import type { ClipBackend, ClipHandle } from './PhonemeSequencer';
 import { playChime } from './Chime';
@@ -41,9 +42,11 @@ export class AudioEngine implements ClipBackend, Disposable {
 
     let bytes: ArrayBuffer;
     try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      bytes = await response.arrayBuffer();
+      bytes = await retrying(async () => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.arrayBuffer();
+      });
     } catch (error) {
       throw new Error(`AudioEngine: could not fetch ${url}: ${reason(error)}`);
     }

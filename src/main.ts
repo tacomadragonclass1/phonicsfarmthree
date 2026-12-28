@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BlockState, Vec3 } from './core/contracts';
 import { FixedStepLoop } from './core/FixedStepLoop';
 import { clamp, damp } from './core/math';
+import { RETRY_WAITS, retrying } from './core/retrying';
 import { AssetLibrary, AssetLoadError } from './assets/AssetLibrary';
 import { ANNETTE_ASK, ANNETTE_PRAISE, BOOK_LINES, BOOK_VOICE, FONT, SOUNDS } from './assets/manifest';
 import { CLEAR_MORNING, configureRenderer } from './assets/look/Daylight';
@@ -91,7 +92,7 @@ async function boot(): Promise<void> {
 
     const scene = new THREE.Scene();
     const base = import.meta.env.BASE_URL;
-    const library = new AssetLibrary({ baseUrl: base });
+    const library = new AssetLibrary({ baseUrl: base, retryWaits: RETRY_WAITS });
     const audio = new AudioEngine();
     // `?mute` in the address: a silent game, for testing where sound is unwelcome.
     if (params.has('mute')) audio.silence();
@@ -102,7 +103,7 @@ async function boot(): Promise<void> {
       library.load(modelsOf(plan), (done, total) => hud.showLoading(done, total)),
       PhysicsWorld.create(),
       // The book's letters must be the blocks' letters, so its font is loaded, not hoped for.
-      new FontFace(FONT.family, `url(${new URL(FONT.url, new URL(base, document.baseURI)).href})`, { weight: '300 700' }).load().then((face) => document.fonts.add(face)),
+      retrying(() => new FontFace(FONT.family, `url(${new URL(FONT.url, new URL(base, document.baseURI)).href})`, { weight: '300 700' }).load()).then((face) => document.fonts.add(face)),
       audio.load(Object.fromEntries([...letters, ...(plan.annette ? [...ANNETTE_ASK, ...ANNETTE_PRAISE] : []),
         ...(plan.rounds ? [...roundLetters, ...roundWords.map(wordKey), ...BOOK_VOICE] : [])].map((key) => [key, SOUNDS[key]])), new URL(base, document.baseURI).href),
     ]);
