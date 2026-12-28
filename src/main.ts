@@ -8,6 +8,7 @@ import { AudioEngine } from './audio/AudioEngine';
 import { PhonemeSequencer } from './audio/PhonemeSequencer';
 import { FollowCameraRig, screenToWorld } from './camera/FollowCameraRig';
 import { applyPose, createGameCamera } from './camera/applyRig';
+import { LookoutWatch } from './camera/LookoutWatch';
 import { boxOnScreen, overlaps, type ScreenRect } from './camera/onScreen';
 import { CLOSE_UP, LETTER_HOLD, WALKING_VIEW } from './camera/views';
 import { CarryRules } from './game/CarryRules';
@@ -110,7 +111,7 @@ async function boot(): Promise<void> {
     /** What the close-up on screen is for: only a letter's ends when he walks. */
     let showing: 'letter' | 'lookout' | null = null;
     let lookout: Lookout | null = null;
-    const seen = new Set<string>();
+    const lookouts = new LookoutWatch(plan.lookouts ?? []);
     /** The star button's place on screen, measured when the window changes. */
     let buttonRect: ScreenRect = { left: 0, top: 0, right: 0, bottom: 0 };
     rules.on('pickedUp', (picked: BlockState) => {
@@ -166,19 +167,14 @@ async function boot(): Promise<void> {
     }
 
     /** Tips the camera up to the view while he is at a lookout. A letter always comes first. */
-    function visitLookouts(): void {
-      const inside = (l: Lookout): boolean => curr.x > l.west && curr.x < l.east && curr.z > l.north && curr.z < l.south;
-      const here = plan.lookouts?.find((l) => inside(l) && !(l.once && seen.has(l.name))) ?? null;
+    function visitLookouts(frameDt: number): void {
+      const here = lookouts.update(curr.x, curr.z, frameDt, showing === 'letter' && rig.inCloseUp);
       if (here === lookout) return;
-      if (lookout) {
-        seen.add(lookout.name);
-        if (showing === 'lookout') rig.endCloseUp();
-      }
       lookout = here;
-      if (here && !(showing === 'letter' && rig.inCloseUp)) {
+      if (here) {
         rig.startCloseUp(here.shot);
         showing = 'lookout';
-      }
+      } else if (showing === 'lookout') rig.endCloseUp();
     }
 
     function render(alpha: number, frameDt: number): void {
@@ -188,7 +184,8 @@ async function boot(): Promise<void> {
       player.view.setMoving(walking);
       closeUpHold -= frameDt;
       if (walking && closeUpHold <= 0 && showing === 'letter') rig.endCloseUp();
-      visitLookouts();
+      visitLookouts(frameDt);
+      player.view.setLookingUp(lookout?.lookUp ?? false);
       player.view.setCarrying(rules.carried !== null);
       player.view.update(frameDt);
       for (const b of blocks) b.view.update(frameDt);

@@ -8,6 +8,10 @@ const CROSSFADE = 0.15;
 /** Arms straight out in front, and how fast they get there. */
 const CARRY_POSE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.35, 0, 0));
 const CARRY_RATE = 14;
+/** Head tipped back to see something high, and how fast. */
+const LOOK_UP = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0, 0));
+const LOOK_RATE = 5;
+const STRAIGHT = new THREE.Quaternion();
 const DEFAULT_CARRY_OFFSET: [number, number, number] = [0, 0.9, 0.7];
 
 export interface CharacterViewOptions {
@@ -29,6 +33,11 @@ export class CharacterView implements Updatable, Disposable {
   private readonly arms: THREE.Object3D[];
   /** Each arm as the clip left it, before the carrying pose was laid over it. */
   private readonly clipPose: THREE.Quaternion[];
+  private readonly head: THREE.Object3D | null;
+  private readonly headPose = new THREE.Quaternion();
+  private readonly tilt = new THREE.Quaternion();
+  private lookingUp = false;
+  private lift = 0;
   private reach = 0;
   private carrying = false;
   private moving = false;
@@ -52,6 +61,8 @@ export class CharacterView implements Updatable, Disposable {
 
     this.mixer = new THREE.AnimationMixer(options.model);
     this.arms = ['armL', 'armR'].flatMap((name) => options.model.getObjectByName(name) ?? []);
+    this.head = options.model.getObjectByName('head') ?? null;
+    if (this.head) this.headPose.copy(this.head.quaternion);
     this.clipPose = this.arms.map((arm) => arm.quaternion.clone());
     this.idle = this.mixer.clipAction(idleClip);
     this.walk = this.mixer.clipAction(walkClip);
@@ -92,16 +103,24 @@ export class CharacterView implements Updatable, Disposable {
     this.carrying = carrying;
   }
 
+  setLookingUp(up: boolean): void {
+    this.lookingUp = up;
+  }
+
   update(frameDt: number): void {
     // The mixer does not rewrite a value it thinks is unchanged, so it must find its own pose here, not ours.
     this.arms.forEach((arm, i) => arm.quaternion.copy(this.clipPose[i]));
+    this.head?.quaternion.copy(this.headPose);
     this.mixer.update(frameDt);
+    if (this.head) this.headPose.copy(this.head.quaternion);
     this.arms.forEach((arm, i) => this.clipPose[i].copy(arm.quaternion));
     // Laid over whatever the clip just posed, so walking and holding need no third clip.
     this.reach = damp(this.reach, this.carrying ? 1 : 0, CARRY_RATE, frameDt);
     if (this.reach > 0.001) {
       for (const arm of this.arms) arm.quaternion.slerp(CARRY_POSE, this.reach);
     }
+    this.lift = damp(this.lift, this.lookingUp ? 1 : 0, LOOK_RATE, frameDt);
+    if (this.lift > 0.001) this.head?.quaternion.multiply(this.tilt.slerpQuaternions(STRAIGHT, LOOK_UP, this.lift));
     if (this.facingSet) {
       this.facing = dampAngle(this.facing, this.facingTarget, PlayerTuning.turnRate, frameDt);
       this.root.rotation.y = this.facing;

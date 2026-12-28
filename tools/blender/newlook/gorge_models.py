@@ -291,6 +291,38 @@ def tower_mesh(tower, segments, step, seeds=None, rng=None, detail=1.0):
     return part
 
 
+def falls_mouth(rng):
+    """Great stones stacked round a dark cleft, so the waterfall comes out of the mountain."""
+    f = gorge.PLAN['falls']
+    x0, lip, z0 = f['x'], f['top'], f['z'] - 2.4
+    p = Part()
+    # The cleft itself: shadow, whatever the light does.
+    dark = Paint('#33504f', '#294443')
+    arch = [(-1.7, 0)] + [(1.7 * math.cos(math.pi * i / 10), 0.5 + 1.75 * math.sin(math.pi * i / 10)) for i in range(11)] + [(-1.7, 0)]
+    arch = [(1.7, -0.6)] + arch[1:-1] + [(-1.7, -0.6)]
+    p.join(prism(arch, -0.1, 0.4, dark, 0), T(at(x0, lip, z0 - 0.15)))
+    # x, y, z from the lip's middle; half sizes. Jaws first, then the brow, then steps down each side.
+    stones_ = [(-2.75, -1.0, 0.7, 1.75, 1.7, 2.6), (2.85, -0.7, 0.6, 1.85, 1.8, 2.9),
+               (-1.7, 1.75, 0.8, 1.7, 1.5, 0.95), (1.1, 2.15, 1.0, 2.2, 1.6, 1.0), (-0.5, 3.1, -0.1, 2.5, 1.7, 1.2),
+               (-4.4, 1.4, -1.4, 1.9, 1.6, 2.3), (4.7, 1.9, -1.6, 1.9, 1.6, 2.1),
+               (-3.3, -5.2, 0.5, 1.7, 1.6, 2.6), (3.2, -5.6, 0.7, 1.6, 1.6, 2.3), (4.7, -4.2, -0.2, 1.7, 1.5, 3.0),
+               (0.55, -0.35, 1.2, 0.5, 0.6, 0.55),
+               (-2.4, -7.9, 2.9, 1.1, 0.8, 0.85), (2.9, -7.9, 3.0, 1.3, 1.0, 1.1), (-1.5, -8.15, 3.9, 0.6, 0.5, 0.5), (1.5, -8.15, 4.2, 0.5, 0.45, 0.42)]
+    for i, (x, y, z, sx, sy, sz) in enumerate(stones_):
+        stone = mm.boulder(rng, (sx, sy, sz), 26, 0)
+        place = T(at(x0 + x, lip + y, z0 + z)) @ rot('Z', rng.uniform(-30, 30)) @ rot('Y', rng.uniform(-14, 14))
+        # boulder() is a half stone standing on the ground; its mirror image fills in below.
+        under = Part().join(stone, Matrix.Diagonal((1, 1, -0.8, 1)))
+        for half in (stone, under):
+            part = Part().join(half, place)
+            wet = i >= 10
+            base = c.LIME_DARK if wet else c.LIME.blend(c.LIME_DARK, 0.25 + 0.4 * rng.random()).blend(c.LIME_WARM, rng.random() * 0.5)
+            part.recolour(lambda v, n, _: base.times(0.86 + 0.16 * max(0, n.z) + 0.06 * math.sin(n.x * 9 + n.y * 7))
+                          .blend(c.FUR if n.y < 0.2 else c.FUR_DEEP, 0 if wet else 0.95 * smooth(0.34, 0.60, n.z)))
+            p.join(part)
+    return p
+
+
 def gorge_rocks():
     m = g.reset()
     rng = g.seeded(17)
@@ -300,6 +332,7 @@ def gorge_rocks():
         part = tower_mesh(tower, 72 if fine else 44, 0.45 if fine else 0.9, seeds, rng, 1.0 if fine else 0.6)
         g.to_object(f'rock {tower.name}', part, m)
         g.to_object(f'seeds {tower.name}', seeds, m)
+    g.to_object('rock falls mouth', falls_mouth(rng), m)
     save('gorge_rocks')
 
 

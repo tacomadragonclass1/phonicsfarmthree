@@ -17,7 +17,7 @@ export interface Placement {
 
 export interface LetterSpot { letter: string; model: ModelId; x: number; z: number }
 
-/** A place where the camera tips up to show the view, for as long as Chuck is inside it. */
+/** A place where the camera tips up to show the view, for as long as Chuck is inside it, or for `seconds`. */
 export interface Lookout {
   name: string;
   west: number;
@@ -25,8 +25,12 @@ export interface Lookout {
   north: number;
   south: number;
   shot: CloseUpShot;
-  /** Shown the first time only. */
-  once?: boolean;
+  /** A moment only: this long, even if he walks on. */
+  seconds?: number;
+  /** Seconds before it may be shown again; none if left out. */
+  rest?: number;
+  /** Chuck lifts his head to look too. */
+  lookUp?: boolean;
 }
 
 /** A house he can go into: its front and roof are hidden while he is inside. */

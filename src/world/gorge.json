@@ -21,7 +21,7 @@
     { "name": "falls east", "seed": 52, "height": 21, "base": [8.6, -34, 8] },
     { "name": "north tooth", "seed": 61, "height": 14, "base": [22, -26, 5.4] },
     { "name": "north-west tooth", "seed": 62, "height": 15, "base": [-23, -25, 5.6] },
-    { "name": "falls lip", "seed": 53, "height": 9.4, "base": [-1, -36, 6.6] }
+    { "name": "falls lip", "seed": 53, "height": 15.5, "base": [-0.4, -38.2, 7.6] }
   ],
   "falls": { "x": -1, "z": -28.5, "top": 7.6, "width": 3.2 },
   "paths": [
