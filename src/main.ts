@@ -310,11 +310,15 @@ async function boot(): Promise<void> {
       return 0;
     }
 
-    /** The opening: the children in a row, and one of them to be. */
+    /** At the opening and after every trip through the gate: the children in a row, and one of them to be. */
     function openChoice(): void {
-      carousel = new KidCarousel(kids, (x, z) => groundFromSky(physics, x, z), firstKid);
+      const front = kids.indexOf(player.view);
+      chapter = 'waiting';
+      annetteSize = 0;
+      hud.setActionVisible(false);
+      carousel = new KidCarousel(kids, (x, z) => groundFromSky(physics, x, z), front);
       choice = new ChooseView({ ui: ui as HTMLElement, count: kids.length, onTurn: turnChoice, onChoose: choose });
-      choice.show(firstKid);
+      choice.show(front);
       rig.startCloseUp(CHOOSE_VIEW);
     }
 
@@ -365,7 +369,8 @@ async function boot(): Promise<void> {
       rig.snap(curr);
       showing = null;
       mist.classList.remove('is-thick');
-      startHunt();
+      if (params.has('noui')) startHunt();
+      else openChoice();
     }
 
     function startHunt(): void {
