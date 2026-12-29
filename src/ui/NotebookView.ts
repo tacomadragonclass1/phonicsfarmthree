@@ -2,8 +2,7 @@ import type { NoteLine, Notebook } from '../game/Notebook';
 import { make } from './drag';
 
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13.2 9.4 18.4 20 6"/></svg>';
-const AGAIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.6-5.4M19.4 3.4v4.4H15"/></svg>';
-const MARKS: Record<NoteLine['state'], string> = { empty: '', written: '', right: CHECK, again: AGAIN };
+const MARKS: Record<NoteLine['state'], string> = { empty: '', written: '', right: CHECK };
 
 /** Annette's notebook of tricky words: a page of lines, a box beside each, and below them a dot for every word there is. */
 export class NotebookView implements Notebook {

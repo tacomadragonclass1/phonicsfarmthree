@@ -5,6 +5,7 @@ import { Cutaway } from '../src/camera/Cutaway';
 import type { Vec3 } from '../src/core/contracts';
 import { Crossing } from '../src/game/Crossing';
 import { LakeTrip, type Stage } from '../src/game/LakeTrip';
+import { FINALE, PARTY } from '../src/game/finale';
 import type { NoteLine } from '../src/game/Notebook';
 import { ScrollHunt } from '../src/game/ScrollHunt';
 import { crossingRows, freshTrip, LOCKS, mark, nextRound, trickyKeys, trickyWords, type TripProgress } from '../src/game/trickyWords';
@@ -12,7 +13,6 @@ import { seededRandom } from '../src/world/GrassRug';
 import { LAKE } from '../src/world/lakeScene';
 
 const spots = { rows: [13.2, 10.6, 8, 5.4, 2.8], columns: [-2.55, 0, 2.55] };
-const right = (words: readonly string[]) => words.map((word) => ({ word, right: true }));
 
 describe('the tricky words', () => {
   it('are UFLI\'s 21 kindergarten words with this and that, each once, each with a clip of its own', () => {
@@ -30,27 +30,11 @@ describe('the tricky words', () => {
       met.push(...words);
       expect(words.length).toBeLessThanOrEqual(5);
       // One lock for each round without a mistake, and the dragon after the last.
-      expect(mark(progress, right(words))).toEqual([round]);
+      expect(mark(progress, words)).toEqual([round]);
       expect(progress.free).toBe(round === 4);
     }
     expect(met).toEqual(trickyWords);
     expect(nextRound(progress)).toEqual([]);
-  });
-
-  it('puts missed words at the head of the next round, until they are known', () => {
-    const progress = freshTrip();
-    const first = nextRound(progress);
-    mark(progress, first.map((word, i) => ({ word, right: i !== 1 && i !== 3 })));
-    expect(progress.again).toEqual([first[1], first[3]]);
-    const second = nextRound(progress);
-    expect(second).toEqual([first[1], first[3], ...trickyWords.slice(5, 8)]);
-    mark(progress, right(second));
-    expect(progress.again).toEqual([]);
-    // A word he knew and then missed is to be learned again, but no lock closes.
-    const { locks } = progress;
-    mark(progress, [{ word: first[0], right: false }]);
-    expect(nextRound(progress)[0]).toBe(first[0]);
-    expect(progress.locks).toBe(locks);
   });
 
   it('sets out rows that call every word of the round, on stones that hold only words already met', () => {
@@ -91,13 +75,19 @@ describe('Crossing', () => {
     const c = new Crossing(words, spots);
     expect(stay(c, 0, 15)).toBeNull();
     expect(c.step({ x: 0, z: 13.4 }, 0.05)).toEqual({ row: 0, column: 1, right: true });
-    expect(c.safe).toEqual({ x: 0, z: 13.2 });
     expect(c.wanted).toBe('I');
     expect(stay(c, 0, 10.7)).toEqual({ row: 1, column: 1, right: false });
     expect(c.wanted).toBe('I');
     expect(stay(c, -2.5, 10.8)).toEqual({ row: 1, column: 0, right: true });
     expect(c.done).toBe(true);
     expect(stay(c, 0, 0)).toBeNull();
+  });
+
+  it('lets him stand on any stone of a row that is done', () => {
+    const c = new Crossing(words, spots);
+    expect(c.step({ x: 0, z: 13.2 }, 0.05)?.right).toBe(true);
+    for (const x of spots.columns) expect(stay(c, x, 13.2, 1)).toBeNull();
+    expect(c.row).toBe(1);
   });
 
   it('forgives running over the stone beside the right one', () => {
@@ -122,8 +112,8 @@ function lake(progress: TripProgress = freshTrip()) {
   const sound = new PhonemeSequencer(backend);
   const note = (name: string) => (...args: unknown[]): void => { did.push([name, ...args.filter((a) => typeof a !== 'object')].join(' ')); };
   const stage: Stage = {
-    restore: note('restore'), raise: note('raise'), setOpen: note('open'), lower: note('lower'), light: note('light'), right: note('right'),
-    sink: note('sink'), refloat: note('refloat'), openLock: note('lock'), wake: note('wake'), release: note('release'),
+    restore: note('restore'), raise: note('raise'), setOpen: note('open'), lower: note('lower'), light: note('light'), clear: note('clear'), splash: note('splash'), whisk: note('whisk'),
+    sink: note('sink'), refloat: note('refloat'), openLock: note('lock'), readyLever: note('lever'), reach: note('reach'), stir: note('stir'), wake: note('wake'), release: note('release'), celebrate: note('fireworks'), inviteAnnette: note('annette'), inviteKeeper: note('keeper'), dance: note('dance'),
   };
   const notebook = {
     show: (lines: readonly NoteLine[], known: number) => { pages.push(`${lines.map((l) => `${l.word}:${l.state}`).join(' ')} ${known}`); },
@@ -134,12 +124,12 @@ function lake(progress: TripProgress = freshTrip()) {
   const keepers = Array.from({ length: 8 }, (_, i) => ({ x: 50 + 5 * i, y: 0, z: 50 }));
   const hunt: ScrollHunt = new ScrollHunt({
     keepers, notebook, progress, sound, lines: LAKE_LINES, annette: { x: -4, y: 0, z: 20 }, random: seededRandom(7),
-    scrolls: { deal: note('deal'), unroll: note('unroll'), roll: note('roll'), give: note('give') }, onRight: () => undefined, onDone: () => game.huntDone(),
+    scrolls: { deal: note('deal'), nod: note('nod'), take: note('take'), handOver: note('handOver') }, onRight: () => undefined, onDone: () => game.huntDone(),
   });
   const game: LakeTrip = new LakeTrip({
-    progress, sound, stage, camera, notebook, lines: LAKE_LINES, spots, shore: { x: 0, z: 17 }, groundY: () => 0,
-    shots: { stones: shot, locks: spots.rows.map(() => shot), giant: shot, dragon: shot },
-    startHunt: (words) => hunt.begin(words), onCheer: () => undefined, onCheck: () => undefined, random: seededRandom(4),
+    progress, sound, stage, camera, notebook, lines: LAKE_LINES, spots, shore: { x: 0, z: 17 }, water: -0.5, groundY: () => 0,
+    shots: { sleeper: [{ ...shot, seconds: 0 }, { ...shot, seconds: 6 }], stones: shot, reach: spots.rows.map(() => [{ ...shot, seconds: 0 }, { ...shot, seconds: 7 }]), finale: [{ ...shot, seconds: FINALE.done }] },
+    startHunt: (words) => hunt.begin(words), onCheer: () => undefined, onCheck: () => undefined, onLever: note('clunk'), onTuneUp: note('tuneUp'), onMusic: note('music'), toDance: note('toDance'), dancers: 8, onSplash: note('wet'), onStir: () => undefined, onWhisk: () => undefined, random: seededRandom(4),
   });
   const at: Vec3 = { x: 0, y: 0, z: 22 };
   const wait = (seconds: number): void => {
@@ -150,43 +140,53 @@ function lake(progress: TripProgress = freshTrip()) {
       camera.update(0.05);
       if (game.phase === 'hunting') hunt.step(0.05, at);
       game.step(0.05, at);
-      if (game.hop) Object.assign(at, game.hop);
+      if (game.fall) Object.assign(at, game.fall.at);
     }
   };
-  const until = (done: () => boolean): void => { for (let i = 0; i < 900 && !done(); i++) wait(0.1); expect(done()).toBe(true); };
+  const until = (done: () => boolean): void => { for (let i = 0; i < 1200 && !done(); i++) wait(0.1); expect(done()).toBe(true); };
   const open = (word: string | null): void => { hunt.open.find((one) => one.id === `keeper ${hunt.held.indexOf(word)}`)?.activate(); };
-  const findAll = (): void => { while (game.phase === 'hunting') { open(hunt.wanted); wait(8); } };
+  /** Under his arm to Annette, and off again. */
+  const deliver = (): void => { at.x = -4; at.z = 21; wait(8); at.x = 0; at.z = 24; };
+  const findAll = (): void => { while (game.phase === 'hunting') { open(hunt.wanted); wait(3); deliver(); } };
   const answer = (): number => { const row = game.crossing?.words[game.crossing.row]; return row ? row.answer : -1; };
   const stand = (row: number, column: number): void => { at.x = spots.columns[column]; at.z = spots.rows[row]; };
-  /** Over the stones, stepping wrong first in these rows. */
-  const cross = (wrong: readonly number[] = []): void => {
+  const cross = (): void => {
     until(() => game.phase === 'crossing');
-    for (let row = 0; row < 5; row++) {
-      if (wrong.includes(row)) { stand(row, (answer() + 1) % 3); wait(1.6); }
-      stand(row, answer());
-      wait(0.3);
-    }
+    for (let row = 0; row < 5; row++) { stand(row, answer()); wait(0.3); }
   };
-  return { game, hunt, progress, spoken, did, pages, at, wait, until, open, findAll, answer, stand, cross };
+  /** Up the steps, and the lever. */
+  const pull = (): void => { until(() => game.phase === 'lever'); at.x = 2.7; at.z = -3; game.pull(); };
+  return { pull, game, hunt, progress, spoken, did, pages, at, wait, until, open, deliver, findAll, answer, stand, cross };
 }
 
 describe('ScrollHunt', () => {
-  it('writes the right word in the notebook and asks for the next', () => {
+  it('has him carry the right scroll to Annette, who writes it in the notebook', () => {
     const t = lake({ ...freshTrip(), told: true });
     t.game.begin();
     t.wait(0.5);
     expect(t.hunt.wanted).toBe('the');
     expect(t.hunt.open).toHaveLength(5);
     t.open('the');
-    expect(t.did.at(-1)).toMatch(/^unroll/);
-    t.wait(8);
+    expect(t.hunt.holding).toBe(true);
+    t.wait(3);
+    expect(t.did.at(-1)).toMatch(/^take/);
+    expect(t.hunt.carrying).toBe('the');
+    expect(t.hunt.holding).toBe(false);
+    expect(t.spoken.at(-1)).toBe(LAKE_LINES.bring);
+    // One at a time, and nothing is written until she has it.
+    expect(t.hunt.open).toHaveLength(0);
+    expect(t.pages).toEqual([]);
+    t.spoken.length = 0;
+    t.deliver();
+    expect(t.did.at(-1)).toBe('handOver');
+    expect(t.spoken.slice(0, 3)).toEqual([LAKE_LINES.yes[0], LAKE_LINES.write, 'word_the']);
     expect(t.pages).toContain('the:written and:empty a:empty is:empty I:empty 0');
     expect(t.pages.at(-1)).toBe('closed');
     expect(t.hunt.wanted).toBe('and');
     expect(t.hunt.open).toHaveLength(4);
   });
 
-  it('reads a wrong scroll to him, rolls it up and still wants the same word', () => {
+  it('reads a wrong scroll to him, leaves it open and still wants the same word', () => {
     const t = lake({ ...freshTrip(), told: true });
     t.game.begin();
     t.wait(0.5);
@@ -194,15 +194,25 @@ describe('ScrollHunt', () => {
     t.open('is');
     t.wait(6);
     expect(t.spoken.slice(0, 4)).toEqual([LAKE_LINES.says, 'word_is', LAKE_LINES.keep[1], 'word_the']);
-    expect(t.did.at(-1)).toMatch(/^roll/);
+    expect(t.did.at(-1)).toMatch(/^nod/);
     expect(t.pages).toEqual([]);
     expect(t.hunt.wanted).toBe('the');
     expect(t.hunt.open).toHaveLength(5);
   });
 
+  it('sets the scrolls out before the first is asked for, and leaves them where they are then', () => {
+    const t = lake({ ...freshTrip(), told: true });
+    t.hunt.setOut(trickyWords.slice(0, 5));
+    expect(t.hunt.wanted).toBeNull();
+    const held = [...t.hunt.held];
+    t.game.begin();
+    expect(t.hunt.held).toEqual(held);
+    expect(t.did.filter((one) => one.startsWith('deal'))).toHaveLength(1);
+  });
+
   it('gives known words to a few keepers once there are any', () => {
     const progress = { ...freshTrip(), told: true };
-    mark(progress, right(trickyWords.slice(0, 5)));
+    mark(progress, trickyWords.slice(0, 5));
     const t = lake(progress);
     t.game.begin();
     expect(t.hunt.open).toHaveLength(7);
@@ -214,7 +224,8 @@ describe('LakeTrip', () => {
   it('tells of the lake first, and only once', () => {
     const t = lake();
     t.game.begin();
-    t.wait(14);
+    t.wait(22);
+    expect(t.did.filter((one) => one.startsWith('stir'))).toHaveLength(1);
     expect(t.spoken.slice(0, 3)).toEqual([LAKE_LINES.intro, LAKE_LINES.story, LAKE_LINES.how]);
     const again = lake(t.progress);
     again.game.begin();
@@ -222,42 +233,54 @@ describe('LakeTrip', () => {
     expect(LAKE_LINES.ask).toContain(again.spoken[0]);
   });
 
-  it('puts him back on his last stone after a wrong one, and says the same word again', () => {
+  it('drops him in the water after a wrong stone and puts him back at the beach, the rows he has done still done', () => {
     const t = lake({ ...freshTrip(), told: true });
     t.game.begin();
     t.findAll();
     t.until(() => t.game.phase === 'crossing');
+    const { words } = t.game.crossing!; // it is there: he is crossing
     t.stand(0, t.answer());
     t.wait(0.3);
-    const word = t.game.crossing?.wanted;
     t.stand(1, (t.answer() + 1) % 3);
-    t.wait(0.4);
+    t.wait(1);
+    expect(t.game.fall?.flailing).toBe(true);
     expect(t.game.holding).toBe(true);
+    expect(t.at.y).toBeLessThan(-0.6);
+    expect(t.did).toContain('wet');
+    // Quick: walking again within two and a half seconds of the wrong step.
     t.wait(1.5);
     expect(t.game.phase).toBe('crossing');
-    expect(t.at.z).toBeCloseTo(spots.rows[0]);
-    expect(t.spoken.at(-1)).toBe(`word_${word}`);
+    expect(t.game.fall).toBeNull();
+    expect([t.at.x, t.at.z]).toEqual([0, 17]);
+    expect(t.game.crossing?.row).toBe(1);
+    expect(t.game.crossing?.words).toBe(words);
+    expect(t.did.slice(-2)).toEqual(['refloat', 'light 1']);
+    t.wait(1);
+    expect(LAKE_LINES.splash).toContain(t.spoken.at(-3));
+    expect(t.spoken.at(-1)).toBe(`word_${t.game.crossing?.wanted}`.toLowerCase());
+    // Straight back over the dark row, on any stone of it, to where he fell.
+    for (const column of [0, 1, 2]) { t.stand(0, column); t.wait(0.5); expect(t.game.phase).toBe('crossing'); }
+    t.stand(1, t.answer());
+    t.wait(0.3);
+    expect(t.game.crossing?.row).toBe(2);
   });
 
-  it('checks each word stepped on at once, and brings the missed ones back in the next round', () => {
+  it('counts every word as known once he is over, however often he fell', () => {
     const t = lake({ ...freshTrip(), told: true });
     t.game.begin();
     t.findAll();
-    t.cross([1, 3]);
-    const missed = [1, 3].map((row) => { const { words, answer } = t.game.crossing!.words[row]; return words[answer]; }); // the crossing is there: it was just walked
+    t.until(() => t.game.phase === 'crossing');
+    for (let fall = 0; fall < 2; fall++) { t.stand(0, (t.answer() + 1) % 3); t.wait(3); }
+    t.cross();
+    t.pull();
     t.until(() => t.game.phase === 'returning');
-    const page = t.pages.filter((one) => one !== 'closed').at(-1) ?? '';
-    expect(page.match(/:right/g)).toHaveLength(3);
-    for (const word of missed) expect(page).toContain(`${word}:again`);
-    expect(t.spoken).toContain(LAKE_LINES.some);
-    // Three words are not enough for a lock.
-    expect(t.did.filter((one) => one.startsWith('lock'))).toEqual([]);
-    expect(t.spoken.at(-1)).toBe(LAKE_LINES.back);
+    expect(t.pages.filter((one) => one !== 'closed').at(-1)?.match(/:right/g)).toHaveLength(5);
+    expect(t.progress.known).toEqual(expect.arrayContaining(trickyWords.slice(0, 5)));
+    expect(t.did).toContain('lock 0');
     t.at.z = 20;
     t.wait(0.5);
     expect(t.game.phase).toBe('hunting');
-    expect(t.hunt.wanted).toBe(missed[0]);
-    for (const word of missed) expect(t.hunt.held).toContain(word);
+    expect(t.hunt.wanted).toBe(trickyWords[5]);
   });
 
   it('opens the locks as the checks add up, and frees the dragon when every word is known', () => {
@@ -267,6 +290,7 @@ describe('LakeTrip', () => {
     for (let round = 0; round < 5; round++) {
       t.findAll();
       t.cross();
+      t.pull();
       t.until(() => t.game.phase === 'returning' || t.game.phase === 'free');
       expect(t.did).toContain(`lock ${round}`);
       expect(t.progress.known).toHaveLength(Math.min(23, 5 * (round + 1)));
@@ -276,6 +300,41 @@ describe('LakeTrip', () => {
     expect(t.did.indexOf('wake')).toBeLessThan(t.did.indexOf('release'));
     expect(t.game.phase).toBe('free');
     expect(t.spoken).toContain(LAKE_LINES.free);
+    expect(t.spoken.at(-1)).toBe(LAKE_LINES.dance);
+    const party = t.did.slice(t.did.indexOf('release')).filter((one) => /^(release|toDance|annette|keeper|dance|music|refloat)/.test(one));
+    expect(party).toEqual(['release', 'toDance', 'annette', ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `keeper ${i}`), 'dance true', 'music true', 'refloat'].sort((a, b) => party.indexOf(a) - party.indexOf(b)));
+    // The band packs up in the end, and the lever has it play again.
+    expect(t.game.leverReady).toBe(false);
+    t.wait(PARTY);
+    expect(t.did.at(-1)).toBe('music false');
+    expect(t.game.leverReady).toBe(true);
+    t.game.pull();
+    expect(t.did.at(-1)).toBe('music true');
+  });
+
+  it('waits at the lever for as long as he likes, then has the giant reach for one lock', () => {
+    const t = lake({ ...freshTrip(), told: true });
+    t.game.begin();
+    t.findAll();
+    t.game.pull();
+    expect(t.did).not.toContain('clunk');
+    t.cross();
+    t.until(() => t.game.phase === 'lever');
+    expect(t.game.holding).toBe(false);
+    expect(t.spoken.at(-1)).toBe(LAKE_LINES.lever);
+    t.spoken.length = 0;
+    t.wait(25);
+    expect(t.game.phase).toBe('lever');
+    expect(t.spoken).toEqual([LAKE_LINES.lever, LAKE_LINES.lever]);
+    expect(t.did).not.toContain('reach 0');
+    t.game.pull();
+    t.wait(1);
+    expect(t.game.holding).toBe(true);
+    t.game.pull();
+    t.until(() => t.game.phase === 'returning');
+    expect(t.did.filter((one) => /^(reach|lock|clunk)/.test(one))).toEqual(['reach 0', 'clunk', 'lock 0']);
+    expect(t.spoken).toContain(LAKE_LINES.wake);
+    expect(t.spoken.at(-1)).toBe(LAKE_LINES.lock);
   });
 
   it('remembers the checks even if he leaves before walking back', () => {

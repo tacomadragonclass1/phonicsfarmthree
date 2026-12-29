@@ -17,7 +17,7 @@ export interface FollowCameraOptions {
   homeYaw?: number;
   yawRange?: number;
   yawSpeed?: number;
-  /** How fast resetView eases back. Nothing else ever turns the camera. */
+  /** How fast resetView, and the return of a camera left turned, eases back. */
   homeRate?: number;
   /** Limits and speed of the tilt the player may add, radians and radians/second. */
   pitchMin?: number;
@@ -31,7 +31,11 @@ export interface FollowCameraOptions {
   pullInRate?: number;
   pushOutRate?: number;
   probe?: CameraProbe;
+  /** Seconds a camera the player has moved stays there once let go. Left out, it stays for good. */
+  snapBack?: SnapBack;
 }
+
+export interface SnapBack { walking: number; standing: number }
 
 export interface CameraPose {
   position: Vec3;
@@ -40,7 +44,7 @@ export interface CameraPose {
   distance: number;
 }
 
-/** A closer view the rig eases into and back out of. It has no yaw: a shot never turns the camera. */
+/** A closer view the rig eases into and back out of. It has no yaw of its own: it is seen from the home side. */
 export interface CloseUpShot {
   distance: number;
   /** Radians down from horizontal. */
@@ -51,6 +55,8 @@ export interface CloseUpShot {
 export interface CloseUpOptions {
   /** Someone or something to frame together with the target; read every frame, so it may move. */
   subject?: Vec3;
+  /** Leave a camera the player has turned where it is: this shot reads well from any side. */
+  anySide?: boolean;
 }
 
 /** Seconds to ease into a close-up, and out again. */
@@ -68,7 +74,12 @@ const positive = (v: number) => finite(v) && v > 0;
  * idea about rendering, so gameplay can ask for a pose without a scene.
  */
 export class FollowCameraRig {
-  private readonly opts: Required<Omit<FollowCameraOptions, 'probe'>>;
+  private readonly opts: Required<Omit<FollowCameraOptions, 'probe' | 'snapBack'>>;
+  private readonly snapBack: SnapBack | null;
+  /** 0..1 of the time the player's own view may still stay; null when there is nothing to come back from. */
+  private astray: number | null = null;
+  /** The close-up the player turned away from, to go back to if it is still wanted. */
+  private interrupted: { shot: CloseUpShot; options: CloseUpOptions } | null = null;
   private readonly probe: CameraProbe | null;
 
   private readonly homeYaw: number;
@@ -109,7 +120,7 @@ export class FollowCameraRig {
   };
 
   constructor(options: FollowCameraOptions = {}) {
-    const opts: Required<Omit<FollowCameraOptions, 'probe'>> = {
+    const opts: Required<Omit<FollowCameraOptions, 'probe' | 'snapBack'>> = {
       distance: options.distance ?? 11,
       minDistance: options.minDistance ?? 3.5,
       pitch: options.pitch ?? (24 * Math.PI) / 180,
@@ -163,6 +174,7 @@ export class FollowCameraRig {
     }
     this.opts = opts;
     this.probe = options.probe ?? null;
+    this.snapBack = options.snapBack ?? null;
     this.homeYaw = wrapAngle(opts.homeYaw);
     this.pitchNow = opts.pitch;
     this.distanceNow = opts.distance;
@@ -185,6 +197,8 @@ export class FollowCameraRig {
     this.pitchDrawn = this.opts.pitch;
     this.distanceNow = this.opts.distance;
     this.homing = false;
+    this.astray = null;
+    this.interrupted = null;
     this.blockedBy = 0;
     this.shot = null;
     this.subject = null;
@@ -201,10 +215,22 @@ export class FollowCameraRig {
   resetView(): void {
     this.handOver();
     this.homing = true;
+    this.astray = null;
+    this.interrupted = null;
+  }
+
+  /** True while the camera is swinging home by itself. */
+  get returning(): boolean {
+    return this.homing && Math.abs(this.offset) > 0.02;
   }
 
   /** Ease into a close-up. It holds until endCloseUp or the player moves the camera. */
   startCloseUp(shot: CloseUpShot, options: CloseUpOptions = {}): void {
+    this.interrupted = null;
+    if (this.snapBack && this.astray !== null && !options.anySide) {
+      this.astray = null;
+      this.homing = true;
+    }
     this.subjectWanted = options.subject ? 1 : 0;
     if (!this.shot) {
       Object.assign(this.drawn, shot);
@@ -221,6 +247,7 @@ export class FollowCameraRig {
 
   /** Ease back to the player's view. One that is still easing in arrives first, so it never jerks. */
   endCloseUp(): void {
+    this.interrupted = null;
     this.ending = true;
   }
 
@@ -232,6 +259,7 @@ export class FollowCameraRig {
   /** Drop the close-up where it stands: the view on screen becomes the player's own, with no jump. */
   private handOver(): void {
     if (!this.shot) return;
+    if (!this.ending) this.interrupted = { shot: this.shot, options: this.subject && this.subjectWanted ? { subject: this.subject } : {} };
     const opts = this.opts;
     const t = smooth(this.closeness);
     this.pitchNow = clamp(lerp(this.pitchNow, this.drawn.pitch, t), opts.pitchMin, opts.pitchMax);
@@ -258,6 +286,16 @@ export class FollowCameraRig {
       this.shot = null;
       this.subject = null;
     }
+  }
+
+  /** A camera left turned comes home: soon while he walks, later while he stands and looks about. */
+  private stepAstray(walking: boolean, dt: number): void {
+    if (!this.snapBack || this.astray === null) return;
+    this.astray += dt / (walking ? this.snapBack.walking : this.snapBack.standing);
+    if (this.astray < 1) return;
+    this.astray = null;
+    this.homing = true;
+    if (this.interrupted) this.startCloseUp(this.interrupted.shot, this.interrupted.options);
   }
 
   /** `pitchInput` (+ lifts the camera) and `zoomInput` (+ moves it closer) are rates in [-1, 1]. */
@@ -291,6 +329,7 @@ export class FollowCameraRig {
 
     if (steering) {
       this.homing = false;
+      this.astray = 0;
       if (Math.abs(yawInput) > 0.05) {
         const swung = this.offset + yawInput * opts.yawSpeed * dt;
         // A range of half a turn or more is a full orbit: go round instead of stopping at the back.
@@ -307,6 +346,7 @@ export class FollowCameraRig {
       this.pitchNow = damp(this.pitchNow, opts.pitch, opts.homeRate, dt);
       this.distanceNow = damp(this.distanceNow, opts.distance, opts.homeRate, dt);
     }
+    if (!steering) this.stepAstray(speed > 0.5, dt);
     this.pose.yaw = wrapAngle(this.homeYaw + this.offset);
 
     this.stepCloseUp(dt);

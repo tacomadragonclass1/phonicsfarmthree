@@ -18,11 +18,16 @@ export interface GouacheOptions {
   keep?: number;
   /** The paint is multiplied by this by day: hills behind something pale must be deeper than it, people in a coloured light brighter. */
   deepen?: THREE.ColorRepresentation;
+  /** The model also has the colours it wore when new (`_fresh`, and `_rise`, each point's height): `renewed` brings them back from below. */
+  weathered?: boolean;
 }
 
 const VERTEX = /* glsl */ `
 #define HAS_NORMAL
 attribute vec3 ${SHADE_ATTRIBUTE};
+#ifdef WEATHERED
+attribute vec3 _fresh; attribute float _rise; uniform float uRenewed;
+#endif
 varying vec3 vShade;
 varying vec3 vNormalV;
 varying vec3 vViewV;
@@ -34,17 +39,28 @@ ${LAMP_VERTEX}
 #include <color_pars_vertex>
 #include <fog_pars_vertex>
 #include <shadowmap_pars_vertex>
+#include <skinning_pars_vertex>
 void main() {
   #include <color_vertex>
   vGlow = step(${GLOW_MARK / 2}.0, ${SHADE_ATTRIBUTE}.r);
   vShade = ${SHADE_ATTRIBUTE} - vec3(${GLOW_MARK}.0 * vGlow, 0.0, 0.0);
+  #ifdef WEATHERED
+    // An uneven edge, so that it creeps up him like water in cloth.
+    float edge = uRenewed + 0.5 * sin(position.x * 2.1 + position.z * 1.3) * step(0.5, uRenewed);
+    float renewed = smoothstep(edge + 0.8, edge - 0.8, _rise);
+    vColor.rgb = mix(vColor.rgb, _fresh, renewed);
+    vShade = mix(vShade, _fresh * vec3(0.50, 0.50, 0.66), renewed);
+  #endif
   #ifdef USE_INSTANCING_COLOR
     vShade *= instanceColor.rgb;
   #endif
   #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
   #include <defaultnormal_vertex>
   vNormalV = transformedNormal;
   #include <begin_vertex>
+  #include <skinning_vertex>
   #include <project_vertex>
   vec4 worldPosition = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
@@ -70,6 +86,8 @@ uniform vec3 uTint;
 uniform float uTintAmount;
 uniform float uKeep;
 uniform vec3 uDeepen;
+uniform float uDark;
+uniform float uFaded;
 varying vec3 vLamp;
 varying float vGlow;
 uniform float uLampsOn;
@@ -146,6 +164,8 @@ void main() {
   colour = mix(colour, uTint, uTintAmount * pale);
   colour = mix(colour, vec3(0.20, 0.52, 0.30), uWash);
   colour *= uSunTint * mix(uDeepen, vec3(1.0), uNight);
+  colour *= mix(vec3(1.0), vec3(0.30, 0.34, 0.46), uDark);
+  colour = mix(colour, vec3(0.16, 0.14, 0.22), uFaded);
   if (uLampsOn > 0.0) {
     vec3 dark = mix(moonlit(colour), colour * vec3(0.62, 0.70, 0.86), uKeep);
     colour = mix(colour, dark, uNight) + vColor.rgb * vLamp * (1.0 - 0.55 * uKeep) * (0.25 + 0.75 * uNight);
@@ -180,17 +200,40 @@ export class GouacheMaterial extends THREE.ShaderMaterial {
           uTint: { value: new THREE.Color(1, 0.82, 0.2) },
           uDeepen: { value: new THREE.Color(options.deepen ?? '#ffffff') },
           uTintAmount: { value: 0 },
+          uDark: { value: 0 },
+          uFaded: { value: 0 },
+          uRenewed: { value: -10 },
         },
       ]),
       lights: true,
       fog: true,
       vertexColors: true,
+      defines: options.weathered ? { WEATHERED: '' } : {},
       side: THREE.DoubleSide,
     });
     this.uniforms.uLowMist = LOW_MIST;
     Object.assign(this.uniforms, NIGHT);
     // Cards are single planes; both faces must block the sun.
     this.shadowSide = THREE.DoubleSide;
+  }
+
+  /** 0..1 towards wet dark slate: something done with. */
+  set dark(amount: number) {
+    this.uniforms.uDark.value = amount;
+  }
+
+  get dark(): number {
+    return this.uniforms.uDark.value as number;
+  }
+
+  /** Up to this height, metres, a weathered thing has its first colours back. */
+  set renewed(height: number) {
+    this.uniforms.uRenewed.value = height;
+  }
+
+  /** 0..1 into the colour of dark slate: ink that has nearly worn off it. */
+  set faded(amount: number) {
+    this.uniforms.uFaded.value = amount;
   }
 
   /** 0..1 wash of warm gold, used to light up the thing the action would act on. */

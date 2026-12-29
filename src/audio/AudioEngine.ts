@@ -2,6 +2,10 @@ import { retrying } from '../core/retrying';
 import type { Disposable } from '../core/contracts';
 import type { ClipBackend, ClipHandle } from './PhonemeSequencer';
 import { playChime } from './Chime';
+import { makeDance, playBoom } from './DanceMusic';
+import { playClunk } from './Clunk';
+import { playRumble } from './Rumble';
+import { playSplash } from './Splash';
 
 const NOOP_HANDLE: ClipHandle = { stop: () => {} };
 
@@ -15,6 +19,8 @@ export class AudioEngine implements ClipBackend, Disposable {
   private readonly buffers = new Map<string, AudioBuffer>();
   private disposed = false;
   private silenced = false;
+  private band: AudioBuffer | null = null;
+  private playing: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
 
   constructor(context?: AudioContext) {
     this.context = context ?? new AudioContext();
@@ -123,6 +129,54 @@ export class AudioEngine implements ClipBackend, Disposable {
     if (this.disposed) return;
     // AudioContext and GainNode satisfy Chime's structural types, so no cast.
     playChime(this.context, this.master, { frequency });
+  }
+
+  /** Somebody falling in the lake: a thump, then a wash of water. */
+  splash(): void {
+    if (this.disposed) return;
+    playSplash(this.context, this.master);
+  }
+
+  /** Something huge turning over under the lake, and its chains. */
+  rumble(seconds: number): void {
+    if (this.disposed) return;
+    playRumble(this.context, this.master, seconds);
+  }
+
+  /** Has the band tune up, so that `dance` can start on the beat. `beat` in seconds. */
+  async tuneUp(beat: number): Promise<void> {
+    if (this.disposed || this.band) return;
+    this.band = await makeDance(beat);
+  }
+
+  /** The band plays until told to stop; then it fades. */
+  dance(playing: boolean): void {
+    if (this.disposed) return;
+    const now = this.context.currentTime;
+    if (this.playing) {
+      const { source, gain } = this.playing;
+      gain.gain.setTargetAtTime(0, now, 0.5);
+      source.stop(now + 2.5);
+      this.playing = null;
+    }
+    if (!playing || !this.band || this.silenced) return;
+    const source = this.context.createBufferSource(), gain = this.context.createGain();
+    source.buffer = this.band;
+    source.loop = true;
+    gain.gain.value = 1.1;
+    source.connect(gain).connect(this.master);
+    source.start();
+    this.playing = { source, gain };
+  }
+
+  /** A firework far off, `side` from -1 to 1. */
+  boom(side: number): void {
+    if (!this.disposed && !this.silenced) playBoom(this.context, this.master, side);
+  }
+
+  /** The lever by the giant going over. */
+  clunk(): void {
+    if (!this.disposed) playClunk(this.context, this.master);
   }
 
   dispose(): void {

@@ -34,12 +34,6 @@ export class Crossing {
     return row ? row.words[row.answer] : null;
   }
 
-  /** The last right stone, to go back to; null for the shore. */
-  get safe(): { x: number; z: number } | null {
-    const last = this.words[this.row - 1];
-    return last ? { x: this.spots.columns[last.answer], z: this.spots.rows[this.row - 1] } : null;
-  }
-
   step(at: { x: number; z: number }, dt: number): Step | null {
     const row = this.words[this.row];
     if (!row) return null;

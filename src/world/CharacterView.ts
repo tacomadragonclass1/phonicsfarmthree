@@ -24,6 +24,19 @@ const LEAN = 0.3;
 const SIT_RATE = 12;
 /** Half a thigh: how high the hips are when he sits on the ground. */
 const SEAT = 0.1;
+/** Something long under his right arm: the arm held a little out over it. */
+const TUCK_POSE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.35, 0, -0.5));
+/** Below the shoulder and a little outside it, in shares of the shoulder's own place. */
+const TUCK_OUT = 1.12;
+const TUCK_DOWN = 0.17;
+/** In the water: arms going round over his head by turns, legs kicking, all of him rocking. */
+const FLAIL_SPEED = 17;
+const FLAIL_REACH = 0.75;
+const FLAIL_ROCK = 0.34;
+/** Dancing: a bounce and a sway on every beat, fists in the air, then both arms over to one side and the other, then once round. */
+const DANCE_HOP = 0.11;
+const DANCE_SWAY = 0.13;
+const DANCE_RATE = 6;
 /** Small nods while speaking, radians. */
 const NOD = 0.07;
 const STRAIGHT = new THREE.Quaternion();
@@ -41,6 +54,8 @@ export class CharacterView implements Updatable, Disposable {
   readonly root = new THREE.Group();
   /** Where a carried block hangs: hands, a little ahead of the chest. */
   readonly carryAnchor = new THREE.Object3D();
+  /** Where a scroll goes under his arm, lying fore and aft. */
+  readonly tuckAnchor = new THREE.Object3D();
   /** Public so tests can read blend weights without reaching into privates. */
   readonly mixer: THREE.AnimationMixer;
   private readonly idle: THREE.AnimationAction;
@@ -62,6 +77,15 @@ export class CharacterView implements Updatable, Disposable {
   private seated = 0;
   private readonly sitLegs = new THREE.Quaternion();
   private slope = 0;
+  private tucking = false;
+  private tucked = 0;
+  private flailing = false;
+  private flailTime = 0;
+  private readonly flung = new THREE.Quaternion();
+  private readonly fling = new THREE.Euler();
+  private beat: number | null = null;
+  private danced = 0;
+  private lastBeat = 0;
   private talking = false;
   private talkTime = 0;
   private cheerLeft = 0;
@@ -94,6 +118,11 @@ export class CharacterView implements Updatable, Disposable {
     this.arms = ['armL', 'armR'].flatMap((name) => options.model.getObjectByName(name) ?? []);
     this.head = options.model.getObjectByName('head') ?? null;
     if (this.head) this.headPose.copy(this.head.quaternion);
+    const right = this.arms[1];
+    if (right?.parent) {
+      this.tuckAnchor.position.set(right.position.x * TUCK_OUT, right.position.y - TUCK_DOWN, 0.04);
+      right.parent.add(this.tuckAnchor);
+    }
     this.clipPose = this.arms.map((arm) => arm.quaternion.clone());
     this.legs = ['legL', 'legR'].flatMap((name) => options.model.getObjectByName(name) ?? []);
     this.legPose = this.legs.map((leg) => leg.quaternion.clone());
@@ -148,6 +177,21 @@ export class CharacterView implements Updatable, Disposable {
     this.slope = slope;
   }
 
+  /** One arm closed over something at his side. */
+  setTucking(tucking: boolean): void {
+    this.tucking = tucking;
+  }
+
+  /** Fallen in the water. */
+  setFlailing(flailing: boolean): void {
+    this.flailing = flailing;
+  }
+
+  /** `beat` counts the music's beats; null stops him. */
+  setDancing(beat: number | null): void {
+    this.beat = beat;
+  }
+
   setTalking(talking: boolean): void {
     this.talking = talking;
   }
@@ -178,7 +222,9 @@ export class CharacterView implements Updatable, Disposable {
     if (this.reach > 0.001) {
       for (const arm of this.arms) arm.quaternion.slerp(CARRY_POSE, this.reach);
     }
-    this.cheerLeft = Math.max(0, this.cheerLeft - frameDt);
+    this.tucked = damp(this.tucked, this.tucking ? 1 : 0, CARRY_RATE, frameDt);
+    if (this.tucked > 0.001) this.arms[1]?.quaternion.slerp(TUCK_POSE, this.tucked);
+    this.cheerLeft = this.flailing ? 0 : Math.max(0, this.cheerLeft - frameDt);
     const cheer = 1 - this.cheerLeft / CHEER_SECONDS;
     this.model.position.y = this.cheerLeft > 0 ? CHEER_HOP * Math.abs(Math.sin(2 * Math.PI * cheer)) : 0;
     this.model.position.y -= this.seated * (this.hip - SEAT);
@@ -186,6 +232,16 @@ export class CharacterView implements Updatable, Disposable {
       const raise = Math.min(1, 6 * cheer, 6 * (1 - cheer));
       for (const arm of this.arms) arm.quaternion.slerp(CHEER_POSE, raise);
     }
+    this.flailTime = this.flailing ? this.flailTime + frameDt : 0;
+    this.root.rotation.z = this.flailing ? FLAIL_ROCK * Math.sin(this.flailTime * FLAIL_SPEED * 0.5) : 0;
+    if (this.flailing) {
+      this.arms.forEach((arm, i) => {
+        const swing = Math.sin(this.flailTime * FLAIL_SPEED + i * Math.PI);
+        arm.quaternion.setFromEuler(this.fling.set(-0.5 + 0.4 * swing, 0, (i ? -1 : 1) * (1.9 + FLAIL_REACH * swing)));
+      });
+      this.legs.forEach((leg, i) => leg.quaternion.copy(this.flung.setFromAxisAngle(ACROSS, 0.7 * Math.sin(this.flailTime * FLAIL_SPEED + i * Math.PI))));
+    }
+    this.dance(frameDt);
     this.talkTime = this.talking ? this.talkTime + frameDt : 0;
     if (this.talking) this.head?.quaternion.multiply(this.nod.setFromAxisAngle(ACROSS, NOD * Math.sin(this.talkTime * 8)));
     this.lift = damp(this.lift, this.glanceLeft > 0 ? 1 : 0, LOOK_RATE, frameDt);
@@ -195,6 +251,26 @@ export class CharacterView implements Updatable, Disposable {
       this.facing = dampAngle(this.facing, this.facingTarget, PlayerTuning.turnRate, frameDt);
       this.root.rotation.y = this.facing;
     }
+  }
+
+  private dance(frameDt: number): void {
+    this.danced = damp(this.danced, this.beat === null ? 0 : 1, DANCE_RATE, frameDt);
+    if (this.beat !== null) this.lastBeat = this.beat;
+    this.model.rotation.y = 0;
+    if (this.danced < 0.01) return;
+    const share = this.danced, beat = this.lastBeat, bar = beat % 16;
+    const swing = Math.sin(Math.PI * beat);
+    this.model.position.y += share * DANCE_HOP * Math.abs(swing);
+    this.root.rotation.z += share * DANCE_SWAY * Math.cos(Math.PI * beat);
+    if (bar >= 14) this.model.rotation.y = share * Math.PI * (bar - 14);
+    this.arms.forEach((arm, i) => {
+      const out = i ? -1 : 1;
+      if (bar < 8) this.fling.set(-1.5 - 1.2 * Math.max(0, i ? swing : -swing), 0, out * 0.35);
+      else this.fling.set(-0.2, 0, out * 2.3 + 0.55 * swing);
+      arm.quaternion.slerp(this.flung.setFromEuler(this.fling), share);
+    });
+    this.legs.forEach((leg, i) => leg.quaternion.slerp(this.flung.setFromAxisAngle(ACROSS, 0.55 * Math.max(0, i ? -swing : swing) * -1), share));
+    this.head?.quaternion.multiply(this.nod.setFromAxisAngle(ACROSS, share * 0.14 * Math.cos(2 * Math.PI * beat)));
   }
 
   dispose(): void {

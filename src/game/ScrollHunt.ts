@@ -8,26 +8,30 @@ import { shuffled, type TripProgress } from './trickyWords';
 /** Walking up to Annette: closer than this she says the word again, and not twice until he has been further off. */
 const BUMP = 1.25;
 const BUMP_AGAIN = 2.2;
+/** With the scroll under his arm he need not come quite so close. */
+const DELIVER = 1.6;
 const NOTICE = 7;
-/** A child who has opened nothing for this long hears the word again. */
+/** A child who has read nothing for this long hears the word again. */
 const IDLE = 30;
-/** Time to read the word himself before it is said. */
-const READ = 1.3;
+/** A breath before a scroll is read to him. */
+const BREATH = 0.25;
 /** This many keepers hold words he knows already, to be read and passed by. */
 const DECOYS = 2;
 
 export interface HuntLines {
-  ask: readonly string[]; good: readonly string[]; write: string; says: string; keep: readonly string[];
+  ask: readonly string[]; bring: string; yes: readonly string[]; write: string; says: string; keep: readonly string[];
 }
 
-/** The keepers and their scrolls, for the drawing side. */
+/** The keepers and the scrolls they hold open, for the drawing side. */
 export interface Scrolls {
   /** One word for each keeper, or null for one who holds nothing this time. */
   deal(words: readonly (string | null)[]): void;
-  unroll(keeper: number): void;
-  roll(keeper: number): void;
-  /** The right one: the scroll leaves the keeper's lap for good. */
-  give(keeper: number): void;
+  /** He is reading this one. */
+  nod(keeper: number): void;
+  /** The right one: it rolls up and goes under his arm. */
+  take(keeper: number): void;
+  /** From under his arm to Annette. */
+  handOver(): void;
 }
 
 export interface ScrollHuntOptions {
@@ -44,16 +48,20 @@ export interface ScrollHuntOptions {
 }
 
 /**
- * Annette names a tricky word and he looks for the little stone keeper whose scroll says it. Any scroll may be opened:
- * the wrong one is read to him and rolled up again, the right one is written in the notebook.
+ * Annette names a tricky word and he looks for the little stone keeper whose scroll says it. A wrong one is read to him
+ * and stays where it is; the right one he carries to Annette, who writes it in the notebook.
  */
 export class ScrollHunt {
   readonly annette: Activatable;
-  /** Those with a scroll to open; the list the game's own reach works from. */
+  /** Those with a scroll he may try; the list the game's own reach works from. */
   readonly open: Activatable[] = [];
   yaw = 0;
-  /** The keeper whose scroll is open. */
+  /** The keeper whose scroll is being read. */
   reading: number | null = null;
+  /** The word under his arm. */
+  carrying: string | null = null;
+  /** Annette has the scroll and is writing. */
+  giving = false;
   private round: string[] = [];
   private found: string[] = [];
   private words: (string | null)[] = [];
@@ -76,7 +84,13 @@ export class ScrollHunt {
     return this.words;
   }
 
-  begin(round: readonly string[]): void {
+  /** He stands still while a scroll is read or written down. */
+  get holding(): boolean {
+    return this.reading !== null || this.giving;
+  }
+
+  /** The scrolls of the round in the keepers' hands, to be seen before Annette asks for the first. */
+  setOut(round: readonly string[]): void {
     const { keepers, scrolls, progress, random = Math.random } = this.options;
     this.round = [...round];
     this.found = [];
@@ -84,9 +98,16 @@ export class ScrollHunt {
     const held = [...round, ...decoys].slice(0, keepers.length);
     this.words = shuffled([...held, ...Array<null>(keepers.length - held.length).fill(null)], random);
     scrolls.deal(this.words);
-    this.open.splice(0, this.open.length, ...keepers.flatMap((position, i) => (this.words[i] === null ? [] : [{ id: `keeper ${i}`, position, activate: () => this.read(i) }])));
+  }
+
+  begin(round: readonly string[]): void {
+    const ready = this.found.length === 0 && this.round.length > 0 && this.round.join() === round.join();
+    if (!ready) this.setOut(round);
     this.bumpReady = false;
     this.reading = null;
+    this.carrying = null;
+    this.giving = false;
+    this.offer();
     this.next();
   }
 
@@ -99,10 +120,18 @@ export class ScrollHunt {
       return;
     }
     if (this.asking === null) return;
-    if (gap > BUMP_AGAIN) this.bumpReady = true;
+    if (this.carrying !== null) {
+      if (gap < DELIVER) this.deliver();
+    } else if (gap > BUMP_AGAIN) this.bumpReady = true;
     else if (gap < BUMP && this.bumpReady) this.talk();
     if (!this.options.sound.busy) this.idle += dt;
     if (this.idle > IDLE) this.ask();
+  }
+
+  /** While he carries one scroll the others are only to look at. */
+  private offer(): void {
+    const free = this.carrying === null;
+    this.open.splice(0, this.open.length, ...this.options.keepers.flatMap((position, i) => (free && this.words[i] !== null ? [{ id: `keeper ${i}`, position, activate: () => this.read(i) }] : [])));
   }
 
   private next(): void {
@@ -115,54 +144,73 @@ export class ScrollHunt {
     if (this.asking === null) return;
     const { sound, lines } = this.options;
     this.idle = 0;
-    sound.playSequence([lines.ask[this.said++ % lines.ask.length], wordKey(this.asking)]);
+    if (this.carrying !== null) sound.playSequence([lines.bring]);
+    else sound.playSequence([lines.ask[this.said++ % lines.ask.length], wordKey(this.asking)]);
   }
 
   private talk(): void {
-    if (this.script || this.asking === null || this.options.sound.busy) return;
-    this.bumpReady = false;
-    this.ask();
+    if (this.script || this.asking === null) return;
+    if (this.carrying !== null) this.deliver();
+    else if (!this.options.sound.busy) {
+      this.bumpReady = false;
+      this.ask();
+    }
   }
 
   private read(keeper: number): void {
     const word = this.words[keeper];
     if (this.script || !word || this.asking === null) return;
-    const { scrolls, sound, lines } = this.options;
+    const { scrolls, sound, lines, onRight } = this.options;
     this.reading = keeper;
     this.idle = 0;
     // She stops talking: the scroll is what matters now.
     sound.stop();
-    scrolls.unroll(keeper);
-    const right = word === this.asking;
-    this.script = new Script(() => !sound.busy, right ? [
-      { run: () => undefined, pause: READ },
-      { run: () => { sound.playSequence([wordKey(word), lines.good[this.said % lines.good.length]]); this.options.onRight(); }, pause: 0.25 },
-      { run: () => { this.write(null); sound.playSequence([lines.write]); }, pause: 0.1 },
-      { run: () => { scrolls.give(keeper); this.take(keeper, word); this.write(word); }, pause: 1.9 },
-      { run: () => this.options.notebook.close(), pause: 0.5 },
-      { run: () => { this.shut(); this.next(); }, pause: 0 },
+    scrolls.nod(keeper);
+    this.script = new Script(() => !sound.busy, word === this.asking ? [
+      { run: () => undefined, pause: BREATH },
+      { run: () => sound.playSequence([wordKey(word)]), pause: 0.15 },
+      { run: () => {
+        this.words[keeper] = null;
+        this.carrying = word;
+        this.offer();
+        scrolls.take(keeper);
+        onRight();
+        this.shut();
+        sound.playSequence([lines.bring]);
+      }, pause: 0 },
     ] : [
-      { run: () => undefined, pause: READ },
-      { run: () => sound.playSequence([lines.says, wordKey(word)]), pause: 0.7 },
-      { run: () => { scrolls.roll(keeper); this.shut(); sound.playSequence([lines.keep[this.said++ % lines.keep.length], wordKey(this.asking ?? word)]); }, pause: 0 },
+      { run: () => undefined, pause: BREATH },
+      { run: () => sound.playSequence([lines.says, wordKey(word)]), pause: 0.5 },
+      { run: () => { this.shut(); sound.playSequence([lines.keep[this.said++ % lines.keep.length], wordKey(this.asking ?? word)]); }, pause: 0 },
     ]);
   }
 
-  private take(keeper: number, word: string): void {
-    this.found.push(word);
-    this.words[keeper] = null;
-    const at = this.open.findIndex((one) => one.id === `keeper ${keeper}`);
-    if (at >= 0) this.open.splice(at, 1);
+  /** Annette takes the scroll, opens the notebook and puts the word in. */
+  private deliver(): void {
+    const word = this.carrying;
+    if (word === null) return;
+    const { scrolls, sound, lines, notebook, onRight } = this.options;
+    this.giving = true;
+    this.idle = 0;
+    sound.stop();
+    this.script = new Script(() => !sound.busy, [
+      { run: () => { this.carrying = null; scrolls.handOver(); onRight(); sound.playSequence([lines.yes[this.found.length % lines.yes.length]]); }, pause: 0.2 },
+      { run: () => { this.write(); sound.playSequence([lines.write]); }, pause: 0.1 },
+      { run: () => { this.found.push(word); this.write(); sound.playSequence([wordKey(word)]); }, pause: 1.1 },
+      { run: () => notebook.close(), pause: 0.5 },
+      { run: () => { this.shut(); this.offer(); this.bumpReady = false; this.next(); }, pause: 0 },
+    ]);
   }
 
   private shut(): void {
     this.script = null;
     this.reading = null;
+    this.giving = false;
   }
 
-  /** The page as it stands. `now` is the word going in at this moment, for its line to be last found. */
-  private write(now: string | null): void {
-    const lines = this.round.map((word): NoteLine => ({ word, state: this.found.includes(word) || word === now ? 'written' : 'empty' }));
+  /** The page as it stands. */
+  private write(): void {
+    const lines = this.round.map((word): NoteLine => ({ word, state: this.found.includes(word) ? 'written' : 'empty' }));
     openNotebook(this.options.notebook, lines, this.options.progress);
   }
 }

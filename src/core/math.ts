@@ -64,3 +64,13 @@ export function limitLength2(x: number, y: number, max: number): { x: number; y:
   const scale = max / length;
   return { x: x * scale, y: y * scale };
 }
+
+/** `from`, moved this far towards somebody, or all the way if they are nearer; height stays. */
+export function nearSide(from: Vec3, to: Vec3, metres: number, out: Vec3): void {
+  const far = Math.hypot(to.x - from.x, to.z - from.z);
+  // Never quite onto them, or there would be no way to face it.
+  const t = far > 0 ? Math.min(metres, far * 0.6) / far : 0;
+  out.x = lerp(from.x, to.x, t);
+  out.y = from.y;
+  out.z = lerp(from.z, to.z, t);
+}

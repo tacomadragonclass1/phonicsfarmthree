@@ -111,24 +111,6 @@ def curve(points, steps):
     return out
 
 
-def sleeper():
-    """The long dark shape lying under the water. Its edge has the water's own paint, so it is soft."""
-    part, across = Part(), (-1.35, -0.8, 0, 0.8, 1.35)
-    line = curve(lake.PLAN['sleeper'], 70)
-    for i, q in enumerate(line):
-        way = line[min(i + 1, 70)] - line[max(i - 1, 0)]
-        side = Vector((-way.y, way.x)).normalized()
-        for s in across:
-            deep = abs(s) < 1
-            part.add([at(q.x + side.x * q.z * s, lake.WATER + 0.035, q.y + side.y * q.z * s)], [UP],
-                     [Paint((SLEEPER if deep else c.WATER_DEEP).sun, (0, 0.9 if deep else 0, 0))], [])
-    for i in range(70):
-        for k in range(4):
-            a = i * 5 + k
-            part.f.append((a, a + 1, a + 6, a + 5))
-    return part
-
-
 def offering():
     """Water pouring from the bowl in the giant's hands into the shell at his feet."""
     p, columns, rows = Part(), 8, 16
@@ -176,7 +158,6 @@ def lake_water():
             if min(lake.shore(xs[a], zs[b]) for a, b in corners) < 0.6:
                 part.f.append(tuple(vertex(a, b) for a, b in corners))
     g.to_object('water', part, m)
-    g.to_object('sleeper', sleeper(), m)
 
     f, columns, rows, fall = lake.PLAN['falls'], 10, 14, Part()
     for r in range(rows + 1):
@@ -423,6 +404,16 @@ def hollows(vs, ns, fs, reach=2.2):
 BOWL_Y = -3.05
 
 
+# His joints, in his own measure: where he bends, turns his head, and where each arm begins.
+HIP = Vector((0, 0.5, 1.8))
+NECK = Vector((0, 0.15, 7.4))
+EYE = Vector((0.74, -1.30, 9.22))
+SHOULDER = Vector((2.75, 0.3, 6.25))
+UPPER, FORE = 2.75, 3.05
+# The same stone as it was on the day it was painted.
+FRESH = {'robe': Paint('#3fb39c', '#000000'), 'skin': Paint('#f3cfa4', '#000000'), 'beard': Paint('#fff6e4', '#000000'), 'trim': Paint('#ffcb45', '#000000')}
+
+
 def giant_place():
     where = lake.PLAN['giant']
     return T(at(where['x'], lake.DAIS['top'] - 0.1, where['z'])) @ Matrix.Scale(where['scale'], 4) @ T((0, 0, where['seat']))
@@ -434,27 +425,38 @@ def bowl_radius(z):
     return 0.55 + 0.75 * math.sin(t * math.pi / 2) ** 0.8
 
 
-def adorn(part, tree, rng):
-    """A bowl for the water, beads with a heart on them, and vines that have found his shoulders."""
+def bowl():
+    """For the water; it stands in his lap, so he can take a hand from it."""
+    p = Part()
     steps = [1.85 + 1.15 * i / 6 for i in range(7)]
-    part.join(g.lathe([(bowl_radius(z), z) for z in steps] + [(1.36, 3.02), (1.36, 3.14), (1.2, 3.14), (1.1, 2.95)], 20,
-                      [JADE, JADE.edge(0.12), JADE, JADE.edge(0.12), JADE, JADE, GOLD, GOLD.edge(), GOLD, JADE], smooth=True), T((0, BOWL_Y, 0)))
-    part.join(g.lathe([(1.2, 3.0), (0, 3.02)], 20, [c.WATER_PALE]), T((0, BOWL_Y, 0)))
+    p.join(g.lathe([(bowl_radius(z), z) for z in steps] + [(1.36, 3.02), (1.36, 3.14), (1.2, 3.14), (1.1, 2.95)], 20,
+                   [JADE, JADE.edge(0.12), JADE, JADE.edge(0.12), JADE, JADE, GOLD, GOLD.edge(), GOLD, JADE], smooth=True), T((0, BOWL_Y, 0)))
+    return p.join(g.lathe([(1.2, 3.0), (0, 3.02)], 20, [c.WATER_PALE]), T((0, BOWL_Y, 0)))
+
+
+def necklace(part, tree):
+    """Beads over his chest. Gives back where the five empty settings go."""
+    empty = []
     for i in range(25):
         t = i / 12 - 1
         hit = tree.ray_cast(Vector((2.15 * t, -8, 6.55 - 2.35 * (1 - t * t))), Vector((0, 1, 0)))[0]
         if hit is None:
             continue
-        if i == 12:
-            part.join(heart(0.42, HEART, 0.14), T(hit + Vector((0, -0.12, -0.25))))
+        if i in (4, 8, 12, 16, 20):
+            empty.append(hit + Vector((0, -0.10, -0.08)))
         else:
             part.join(g.ball(0.17, GOLD if i % 3 == 0 else JADE, 9, 6), T(hit + Vector((0, -0.08, 0))))
-    for i in range(16):
+    return empty
+
+
+def vines(part, tree, rng, xs, ys, count, longest):
+    """What has found his shoulders."""
+    for i in range(count):
         s = 1 if i % 2 else -1
-        top = tree.ray_cast(Vector((s * rng.uniform(1.9, 3.7), rng.uniform(-0.9, 0.2), 12)), -UP)[0]
+        top = tree.ray_cast(Vector((s * rng.uniform(*xs), rng.uniform(*ys), 12)), -UP)[0]
         if top is None:
             continue
-        for k in range(rng.randrange(4, 9)):
+        for k in range(rng.randrange(4, longest)):
             z = top.z + 0.1 - 0.30 * k
             front = tree.ray_cast(Vector((top.x, -8, z)), Vector((0, 1, 0)))[0]
             if front is None:
@@ -517,7 +519,7 @@ def halo():
     for i in range(24):
         q = rot('Y', 15 * i)
         leaf = [(0.0, 2.85), (0.27, 3.12), (0.20, 3.45), (0.0, 3.68), (-0.20, 3.45), (-0.27, 3.12)]
-        p.join(mm.prism(leaf, -0.07, 0.07, JADE if i % 2 else HEART.blend(GOLD, 0.25), 0.03), q)
+        p.join(mm.prism(leaf, -0.07, 0.07, JADE if i % 2 else PETAL_STONE, 0.03), q)
         flame = [(-0.32, 3.8), (0.32, 3.8), (0.2, 4.2), (0.0, 4.75 if i % 2 else 4.35), (-0.2, 4.2)]
         p.join(mm.prism(flame, -0.08, 0.08, GOLD, 0.04), q)
         if i % 2:
@@ -525,106 +527,188 @@ def halo():
     return p
 
 
+class Carved:
+    """One moving piece of him: melted from blobs, painted old and mossy, with the colours it had when new."""
+
+    def __init__(self, faces, rest=None, **kinds):
+        """`rest` puts a piece where it is while he sleeps, so moss knows which way is up and how high."""
+        rest = rest or Matrix()
+        vs, ns, fs = blend_solid([b for blobs in kinds.values() for b in blobs], 0.08, 4, faces)
+        trees = []
+        for name, blobs in kinds.items():
+            part = Part()
+            for b in blobs:
+                part.join(b)
+            trees.append((name, BVHTree.FromPolygons(part.v, part.f)))
+        self.tree = BVHTree.FromPolygons(vs, fs)
+        self.rest = rest
+        self.fresh, old = [], []
+        for v, n, dark in zip(vs, ns, hollows(vs, ns, fs)):
+            kind = min(trees, key=lambda k: k[1].find_nearest(v)[3])[0]
+            q, up = rest @ v, (rest.to_3x3() @ n).z
+            stain = noise.noise(Vector((q.x * 0.9, q.y * 0.9, q.z * 0.35)))
+            shut = 1.05 - 0.75 * min(0.7, dark * 1.35)
+            self.fresh.append(FRESH[kind].times(shut * (0.94 + 0.12 * stain)).sun)
+            if kind == 'trim':
+                old.append(GOLD.blend(BRONZE, 0.3).times(1.05 - 0.6 * min(0.7, dark)))
+                continue
+            base = {'robe': ROBE.blend(c.LIME_WARM, 0.55 * smooth(0, 0.4, stain)), 'skin': STONE_WARM, 'beard': c.LIME.blend(c.CREAM, 0.45)}[kind]
+            base = base.blend(c.LIME_DARK, 0.45 * smooth(-0.1, -0.45, stain))
+            patch = noise.noise(q * 0.55 + Vector((7, 0, 0))) + 0.35 * noise.noise(q * 1.9)
+            green = smooth(0.35, 0.8, up) * smooth(-0.22, 0.12, patch) * (0.95 if kind == 'robe' else 0.25 if q.z < 9.8 else 1.0)
+            if q.z > 10.2:
+                green = max(green, smooth(10.2, 10.6, q.z + 0.4 * patch))
+            green = max(green, 0.8 * smooth(0.9, 0.2, q.z + 0.6 * patch))
+            old.append(base.blend(c.FUR.blend(c.FUR_LIGHT, 0.8 * smooth(-0.2, 0.4, stain)), green).times(shut))
+        self.part = Part().add(vs, ns, old, fs)
+
+    def extra(self, part, fresh=None):
+        """Loose pieces on it, which never wore, or wore from `fresh`."""
+        self.part.join(part)
+        self.fresh += [fresh.sun] * len(part.v) if fresh else part.sun
+        return self
+
+    def put(self, name, m, origin, place):
+        """Into the file, its own origin at the joint it turns on. `_fresh` is its new colour, `_rise` how high it sits while he sleeps, metres."""
+        size = place.to_scale().x
+        obj = g.to_object(name, Part().join(self.part, Matrix.Scale(size, 4)), m, None, place @ origin)
+        fresh = obj.data.attributes.new('_fresh', 'FLOAT_VECTOR', 'POINT')
+        fresh.data.foreach_set('vector', [x for colour in self.fresh for x in colour])
+        rise = obj.data.attributes.new('_rise', 'FLOAT', 'POINT')
+        rise.data.foreach_set('value', [(place @ (self.rest @ v)).z for v in self.part.v])
+        return obj
+
+
+def around(centre, blobs):
+    """Blobs given in his measure, moved so that the joint is the origin."""
+    return [Part().join(b, T(-centre)) for b in blobs]
+
+
+def between(a, b):
+    """Turns what hangs straight down so that it runs from a to b."""
+    return (a - b).to_track_quat('Z', 'Y').to_matrix().to_4x4()
+
+
+def ring_of(r, z, thick):
+    return cord([(r * math.cos(2 * math.pi * i / 8), r * math.sin(2 * math.pi * i / 8), z) for i in range(9)], thick, 28)
+
+
+def giant_arm(m, s, place):
+    """Upper arm, forearm, hand and fingers, each hanging straight down from its joint; the game bends them."""
+    down = lambda z, x=0.0, y=0.0: Vector((x, y, -z))  # noqa: E731
+    shoulder = Vector((s * SHOULDER.x, SHOULDER.y, SHOULDER.z))
+    elbow, wrist = Vector((s * 3.9, -0.1, 3.8)), Vector((s * 1.65, -2.3, 2.4))
+    upper = Carved(1500, T(shoulder) @ between(shoulder, elbow), robe=[
+        limb(down(0), down(UPPER), 1.08, 0.95),
+        cord([down(0.9, 0.95, -0.35), down(1.5, 0.45, -0.95), down(1.9, -0.5, -0.95)], 0.12), cord([down(1.7, 0.95, 0.2), down(2.2, 0.6, -0.8), down(2.5, -0.3, -0.95)], 0.11)])
+    upper.put(f'upper{s}', m, shoulder, place)
+    fore = Carved(1900, T(elbow) @ between(elbow, wrist), robe=[
+        limb(down(0), down(1.9), 0.95, 0.86), blob(down(2.2), (0.97, 0.97, 0.32)), cord([down(0.7, 0.9, -0.2), down(1.3, 0.4, -0.8), down(1.6, -0.5, -0.75)], 0.11)],
+        trim=[ring_of(1.0, -2.42, 0.13)], skin=[limb(down(2.2), down(FORE), 0.56, 0.52)])
+    fore.put(f'fore{s}', m, shoulder + down(UPPER), place)
+    knuckle = 1.2
+    # Round the bowl, fingers forward.
+    cupped = T(wrist) @ rot('X', -90)
+    hand = Carved(1300, cupped, skin=[
+        blob(down(0), (0.5, 0.5, 0.5)), blob(down(0.62), (0.40, 0.66, 0.78)), blob(down(1.05), (0.33, 0.66, 0.34)),
+        limb(down(0.35, 0, -0.35), down(0.8, -s * 0.28, -0.88), 0.27, 0.23), limb(down(0.8, -s * 0.28, -0.88), down(1.3, -s * 0.5, -0.98), 0.23, 0.18)])
+    at_wrist = shoulder + down(UPPER + FORE)
+    hand.put(f'hand{s}', m, at_wrist, place)
+    for name, start, long, thick in (('fingers', knuckle, 0.72, 0.185), ('tips', knuckle + 0.72, 0.62, 0.165)):
+        fingers = Carved(800, cupped @ T(down(start)), skin=[limb(down(0, 0, y), down(long * (1 - 0.10 * abs(i - 1.3)), 0, y * 1.04), thick, thick * 0.92)
+                                          for i, y in enumerate((-0.48, -0.16, 0.16, 0.48))])
+        fingers.put(f'{name}{s}', m, at_wrist + down(start), place)
+
+
 def lake_giant():
     """
-    A kindly old man of stone, legs crossed, hands cupped, asleep so long that moss and a tree have grown on him.
-    Our own figure: beard, brows and a crossed collar.
+    A kindly old man of stone, legs crossed, a bowl in his hands, asleep so long that moss and a tree have grown on him.
+    Our own figure: beard, brows and a crossed collar. Made in pieces that turn on their joints; StoneGiant.ts in the game moves them.
     """
     m = g.reset()
     rng = g.seeded(41)
     both = (-1, 1)
-    robe, skin = [], []
-    robe += [blob((0, 0.6, 2.2), (3.0, 2.3, 2.0)), blob((0, 0.5, 4.3), (2.55, 1.95, 2.6)), blob((0, -0.35, 3.3), (2.2, 1.7, 1.7)), blob((0, 0.45, 6.35), (2.75, 1.45, 1.25))]
+    place = giant_place()
+
+    # The legs, which never move.
+    robe, trim = [blob((0, 0.6, 2.1), (2.9, 2.2, 1.8))], []
     for s in both:
-        robe += [limb((s * 1.3, 0.3, 1.35), (s * 4.0, -1.2, 1.15), 1.4, 1.15), limb((s * 2.4, 0.4, 6.4), (s * 3.5, -0.1, 4.1), 1.05, 1.0),
-                 limb((s * 3.5, -0.2, 4.0), (s * 1.9, -2.1, 2.6), 1.0, 0.72), blob((s * 2.7, -1.5, 2.5), (0.95, 0.9, 1.1))]
+        robe += [limb((s * 1.3, 0.3, 1.35), (s * 4.0, -1.2, 1.15), 1.4, 1.15), cord([(s * 1.7, -3.1, 1.95), (s * 2.9, -2.35, 2.35), (s * 4.2, -1.2, 2.3)], 0.12),
+                 cord([(s * 4.6, -0.3, 1.9), (s * 3.9, -1.6, 2.15), (s * 2.9, -2.4, 1.8)], 0.15)]
+        trim.append(cord([(s * 1.5, -3.55, 1.55), (s * 3.0, -2.9, 2.0), (s * 4.5, -1.7, 1.95), (s * 5.1, -0.5, 1.6)], 0.12))
     robe += [limb((3.9, -1.4, 0.95), (-1.0, -3.0, 0.85), 1.05, 0.8), limb((-3.9, -1.4, 0.95), (1.0, -3.15, 1.0), 1.05, 0.8)]
-    trim = []
+    Carved(5000, None, robe=robe, trim=trim).extra(bowl()).put('lap', m, Vector(), place)
+
+    # Chest, belly and back, bending at the hip.
+    robe = [blob((0, 0.5, 4.2), (2.55, 1.95, 2.7)), blob((0, -0.35, 3.3), (2.2, 1.7, 1.7)), blob((0, 0.45, 6.35), (2.75, 1.45, 1.25))]
+    trim = [cord([(-2.6, -0.8, 3.6), (-1.4, -1.75, 3.45), (0, -2.08, 3.4), (1.4, -1.75, 3.45), (2.6, -0.8, 3.6)], 0.2)]
     for s in both:
         trim.append(cord([(s * 1.75, -0.78, 7.08), (s * 1.15, -1.48, 6.1), (s * 0.45, -1.75, 5.2), (0, -1.89, 4.7)] + ([(-1.0, -1.98, 3.9)] if s > 0 else []), 0.17))
-        # The hem over each knee, and folds that follow it.
-        trim.append(cord([(s * 1.5, -3.55, 1.55), (s * 3.0, -2.9, 2.0), (s * 4.5, -1.7, 1.95), (s * 5.1, -0.5, 1.6)], 0.12))
-        robe += [cord([(s * 1.7, -3.1, 1.95), (s * 2.9, -2.35, 2.35), (s * 4.2, -1.2, 2.3)], 0.12),
-                 cord([(s * 0.9, -1.85, 4.4), (s * 1.6, -1.8, 3.7), (s * 2.4, -1.5, 3.4)], 0.12)]
-    trim.append(cord([(-2.6, -0.8, 3.6), (-1.4, -1.75, 3.45), (0, -2.08, 3.4), (1.4, -1.75, 3.45), (2.6, -0.8, 3.6)], 0.2))
-    for s in both:
-        robe += [cord([(s * 2.9, -0.95, 4.9), (s * 3.5, -1.2, 4.2), (s * 3.0, -1.9, 3.3)], 0.14), cord([(s * 4.6, -0.3, 1.9), (s * 3.9, -1.6, 2.15), (s * 2.9, -2.4, 1.8)], 0.15)]
-        # A hand on each side of the bowl.
-        skin += [limb((s * 2.15, -2.0, 2.75), (s * 1.62, -2.85, 2.5), 0.56, 0.52), blob((s * 1.42, -3.05, 2.35), (0.5, 0.72, 0.5), rot('Z', s * -18))]
-        skin.append(limb((s * 1.5, -2.75, 2.75), (s * 1.12, -3.25, 3.05), 0.22, 0.17))
-        skin += [blob((s * 1.72, 0.1, 9.05), (0.28, 0.42, 0.6)), blob((s * 0.8, -1.15, 8.75), (0.6, 0.5, 0.48))]
-        # Heavy sleeping lids.
-        skin += [blob((s * 0.72, -1.42, 9.33), (0.5, 0.3, 0.32))]
-    skin += [limb((0, 0.2, 7.1), (0, 0, 8.0), 1.0, 0.95), blob((0, 0, 9.15), (1.72, 1.62, 1.75)), blob((0, -0.1, 10.0), (1.5, 1.4, 1.15)),
-             limb((0, -1.45, 9.5), (0, -1.85, 8.85), 0.24, 0.36), blob((0.24, -1.72, 8.82), (0.24, 0.22, 0.2)), blob((-0.24, -1.72, 8.82), (0.24, 0.22, 0.2))]
-    beard = [limb((0, -1.2, 8.0), (0, -1.9, 5.9), 0.85, 0.22), limb((0, -1.25, 7.9), (0.1, -2.05, 5.2), 0.6, 0.1)]
-    for s in both:
-        beard += [limb((s * 0.75, -1.1, 8.1), (s * 0.55, -1.75, 6.3), 0.62, 0.16), limb((s * 1.4, -0.65, 8.6), (s * 1.05, -1.35, 7.0), 0.42, 0.18),
-                  limb((s * 0.12, -1.68, 8.5), (s * 1.05, -1.6, 8.1), 0.24, 0.1)]
-
-    vs, ns, fs = blend_solid(robe + skin + beard + trim, 0.08, 4, 15000)
-    kinds = []
-    for name, blobs in (('robe', robe), ('skin', skin), ('beard', beard), ('trim', trim)):
-        part = Part()
-        for b in blobs:
-            part.join(b)
-        kinds.append((name, BVHTree.FromPolygons(part.v, part.f)))
-    shut = hollows(vs, ns, fs)
-    body = Part()
-    paints = []
-    for v, n, dark in zip(vs, ns, shut):
-        kind = min(kinds, key=lambda k: k[1].find_nearest(v)[3])[0]
-        stain = noise.noise(Vector((v.x * 0.9, v.y * 0.9, v.z * 0.35)))
-        base = {'robe': ROBE.blend(c.LIME_WARM, 0.55 * smooth(0, 0.4, stain)), 'skin': STONE_WARM, 'beard': c.LIME.blend(c.CREAM, 0.45), 'trim': GOLD.blend(BRONZE, 0.3)}[kind]
-        if kind == 'trim':
-            paints.append(base.times(1.05 - 0.6 * min(0.7, dark)))
-            continue
-        base = base.blend(c.LIME_DARK, 0.45 * smooth(-0.1, -0.45, stain))
-        patch = noise.noise(v * 0.55 + Vector((7, 0, 0))) + 0.35 * noise.noise(v * 1.9)
-        green = smooth(0.35, 0.8, n.z) * smooth(-0.22, 0.12, patch) * (0.95 if kind == 'robe' else 0.25 if v.z < 9.8 else 1.0)
-        if v.z > 10.2:
-            green = max(green, smooth(10.2, 10.6, v.z + 0.4 * patch))
-        green = max(green, 0.8 * smooth(0.9, 0.2, v.z + 0.6 * patch))
-        moss_ = c.FUR.blend(c.FUR_LIGHT, 0.8 * smooth(-0.2, 0.4, stain))
-        paints.append(base.blend(moss_, green).times(1.05 - 0.75 * min(0.7, dark * 1.35)))
-    body.add(vs, ns, paints, fs)
-    # The eyes are shut in a smile; the mouth another.
-    face, asleep, awake = Part(), Part(), Part()
-    for s in both:
-        lid = [(s * (0.72 + 0.44 * t), -1.68 + 0.16 * t * t + (0.05 if t * s > 0 else 0), 9.17 - 0.13 * (1 - t * t)) for t in (-1, -0.5, 0, 0.5, 1)]
-        asleep.join(thread(curve(lid, 14), 0.055, CREASE))
-        eye = T((s * 0.72, -1.60, 9.26))
-        awake.join(g.ball(0.36, c.CREAM, 16, 10, (1.1, 0.45, 0.85)), eye)
-        awake.join(g.ball(0.19, SCALE, 14, 9, (1, 0.5, 1)), eye @ T((0, -0.12, -0.02)))
-        awake.join(g.ball(0.11, c.INK, 12, 8, (1, 0.5, 1)), eye @ T((0, -0.19, -0.02)))
-        awake.join(g.ball(0.045, c.WHITE, 6, 5), eye @ T((0.06, -0.25, 0.06)))
-        # Four fingers round the bowl, leaving its front open for the water.
-        for k in range(4):
-            z = 2.02 + 0.26 * k
-            r = bowl_radius(z) + 0.10
-            finger = [Vector((s * r * math.cos(math.radians(t)), BOWL_Y - r * math.sin(math.radians(t)), z)) for t in [6 + (54 - 5 * abs(k - 1.5)) * j / 8 for j in range(9)]]
-            face.join(thread(finger, 0.155, STONE_WARM.times(0.92 + 0.03 * k)))
-        for i in range(6):
-            t = i / 5
-            face.join(g.ball(0.26 - 0.07 * abs(t - 0.4), c.FUR.blend(c.FUR_LIGHT, 0.7 * rng.random()), 9, 6, (1.15, 0.85, 0.8)),
-                      T((s * (0.32 + 0.95 * t), -1.62 + 0.42 * t * t, 9.86 + 0.18 * math.sin(math.pi * t) - 0.1 * t)))
-    mouth = [(0.4 * t, -1.99 + 0.12 * t * t, 8.36 + 0.13 * t * t) for t in (-1, -0.5, 0, 0.5, 1)]
-    face.join(thread(curve(mouth, 14), 0.05, CREASE))
-    tree = BVHTree.FromPolygons(vs, fs)
-    adorn(face, tree, rng)
-    # A bird's nest in the crook of one arm.
+        robe.append(cord([(s * 0.9, -1.85, 4.4), (s * 1.6, -1.8, 3.7), (s * 2.4, -1.5, 3.4)], 0.12))
+    torso = Carved(5200, T(HIP), robe=around(HIP, robe), trim=around(HIP, trim))
+    whole = BVHTree.FromPolygons([v + HIP for v in torso.part.v], torso.part.f)
+    beads = Part()
+    empty = necklace(beads, whole)
+    vines(beads, whole, rng, (1.6, 2.5), (-0.9, 0.1), 12, 8)
     nest = g.lathe([(0.3, 0), (0.5, 0.12), (0.55, 0.3), (0.42, 0.32), (0.3, 0.16), (0, 0.14)], 11, [c.WOOD_OLD, c.ROPE, c.ROPE.edge(), c.WOOD_OLD, c.WOOD_OLD])
     for x, y in ((0.12, 0.05), (-0.13, 0.08), (0.0, -0.13)):
         nest.join(g.ball(0.13, c.GLASS, 8, 6, (0.85, 0.85, 1.1)), T((x, y, 0.27)))
-    face.join(nest, T(BVHTree.FromPolygons(vs, fs).ray_cast(Vector((2.35, 0.35, 12)), -UP)[0] - UP * 0.05))
-    where = lake.PLAN['giant']
-    place = giant_place()
-    g.to_object('giant', Part().join(body, place), m)
-    for name, part in (('face', face), ('asleep', asleep), ('awake', awake), ('throne', throne())):
-        g.to_object(name, Part().join(part, place), m)
+    beads.join(nest, T(whole.ray_cast(Vector((1.9, 0.45, 12)), -UP)[0] - UP * 0.05))
+    torso.extra(Part().join(beads, T(-HIP))).put('torso', m, HIP, place)
+    size = Matrix.Scale(place.to_scale().x, 4)
+    for i, q in enumerate(empty):
+        # An empty setting, for the heart of a lock.
+        g.to_object(f'slot{i}', Part().join(heart(0.5, BRONZE.blend(CREASE, 0.45), 0.07), size), m, None, place @ q)
+
+    skin = [limb((0, 0.2, 6.9), (0, 0, 8.0), 1.0, 0.95), blob((0, 0, 9.15), (1.72, 1.62, 1.75)), blob((0, -0.1, 10.0), (1.5, 1.4, 1.15)),
+            limb((0, -1.45, 9.5), (0, -1.85, 8.85), 0.24, 0.36), blob((0.24, -1.72, 8.82), (0.24, 0.22, 0.2)), blob((-0.24, -1.72, 8.82), (0.24, 0.22, 0.2))]
+    beard = [limb((0, -1.2, 8.0), (0, -1.9, 5.9), 0.85, 0.22), limb((0, -1.25, 7.9), (0.1, -2.05, 5.2), 0.6, 0.1)]
+    for s in both:
+        skin += [blob((s * 1.72, 0.1, 9.05), (0.28, 0.42, 0.6)), blob((s * 0.8, -1.12, 8.7), (0.6, 0.5, 0.42))]
+        beard += [limb((s * 0.75, -1.1, 8.1), (s * 0.55, -1.75, 6.3), 0.62, 0.16), limb((s * 1.4, -0.65, 8.6), (s * 1.05, -1.35, 7.0), 0.42, 0.18),
+                  limb((s * 0.12, -1.68, 8.5), (s * 1.05, -1.6, 8.1), 0.24, 0.1)]
+    head = Carved(6000, T(NECK), skin=around(NECK, skin), beard=around(NECK, beard))
+    face = Part()
+    for s in both:
+        for i in range(6):
+            t = i / 5
+            face.join(g.ball(0.26 - 0.07 * abs(t - 0.4), c.FUR.blend(c.FUR_LIGHT, 0.7 * rng.random()), 9, 6, (1.15, 0.85, 0.8)),
+                      T((s * (0.32 + 0.95 * t), -1.66 + 0.42 * t * t, 9.92 + 0.18 * math.sin(math.pi * t) - 0.1 * t)))
+    mouth = [(0.4 * t, -1.99 + 0.12 * t * t, 8.36 + 0.13 * t * t) for t in (-1, -0.5, 0, 0.5, 1)]
+    face.join(thread(curve(mouth, 14), 0.05, CREASE))
+    head.extra(Part().join(face, T(-NECK))).put('head', m, NECK, place)
+
+    r = 0.42
+    for s in both:
+        middle = Vector((s * EYE.x, EYE.y, EYE.z))
+        eye = g.ball(r, c.CREAM, 18, 12)
+        eye.join(g.ball(0.24, SCALE, 16, 9, (1, 0.45, 1)), T((0, -0.345, 0))).join(g.ball(0.13, c.INK, 12, 8, (1, 0.45, 1)), T((0, -0.41, 0)))
+        eye.join(g.ball(0.05, c.WHITE, 6, 5), T((0.08, -0.455, 0.09)))
+        g.to_object(f'eye{s}', Part().join(eye, size), m, None, place @ middle)
+        # A stone lid: half a shell over the eye, shut in a smile; it turns back into his brow.
+        lid = Part().join(g.lathe([((r + 0.055) * math.cos(a), (r + 0.055) * math.sin(a)) for a in [math.pi / 2 * i / 7 for i in range(8)]], 20, [STONE_WARM.times(0.96)] * 7, smooth=True))
+        edge = [Vector(((r + 0.06) * math.cos(math.pi * i / 14), -(r + 0.06) * math.sin(math.pi * i / 14), 0)) for i in range(15)]
+        lid.join(thread(edge, 0.05, CREASE))
+        g.to_object(f'lid{s}', Part().join(lid, size @ rot('X', 30)), m, None, place @ middle)
+        giant_arm(m, s, place)
+    g.to_object('throne', Part().join(throne(), place), m)
     # Its own origin in its middle, so that it can turn.
-    g.to_object('halo', Part().join(halo(), Matrix.Scale(lake.PLAN['giant']['scale'], 4)), m, None, place @ Vector((0, 1.55, 9.3)))
+    g.to_object('halo', Part().join(halo(), size), m, None, place @ Vector((0, 1.55, 9.3)))
     save('lake_giant')
+
+
+def lever():
+    """What wakes him: a stone drum with a long golden lever in it. Its arm stands straight up and turns on its own origin."""
+    m = g.reset()
+    p = moss(g.lathe([(0.62, 0), (0.62, 0.12), (0.5, 0.18), (0.46, 0.5), (0.56, 0.58), (0.56, 0.7), (0.42, 0.76), (0, 0.76)], 12,
+                     [c.LIME, c.LIME.edge(), c.LIME_WARM, c.LIME, GOLD, GOLD.edge(), c.LIME.edge()]), 0.5)
+    p.join(g.box((0.95, 0.2, 0.05), CREASE, 0.01), T((0, 0, 0.75)))
+    p.join(heart(0.2, HEART, 0.05), T((0, -0.5, 0.33)))
+    g.to_object('base', p, m)
+    arm = g.tube((0, 0, 0), (0, 0, 1.15), 0.085, 0.065, GOLD, 10)
+    arm.join(g.lathe([(0.12, 1.05), (0.13, 1.12), (0.08, 1.18)], 10, [BRONZE, BRONZE])).join(g.ball(0.21, HEART, 16, 11), T((0, 0, 1.3)))
+    g.to_object('arm', arm, m, None, (0, 0, 0.6))
+    save('lever')
 
 
 # ------------------------------------------------------------- the dragon ---
@@ -663,45 +747,59 @@ def fins(line, radii, every, size, front=None):
     return p
 
 
+DRAGON_LONG = 46.0
+
+
+def dragon_radius(d):
+    """How thick he is this far behind his head, metres."""
+    return gorge.lerp(0.80, 1.22, smooth(0, 13, d)) * gorge.lerp(1, 0.16, smooth(20, DRAGON_LONG, d))
+
+
 def lake_dragon():
-    """The one who was locked under the lake: a gentle water dragon, up at last and looking back at the child."""
+    """
+    The one who was locked under the lake: a gentle water dragon. His body lies straight behind the origin, to be bent along
+    his way through the water by WaterDragon.ts; head, jaw and one leg are their own pieces, each on its joint.
+    """
     m = g.reset()
-    p = Part()
-    low = lake.WATER
-    # Three humps going away, then the neck rising by the crossing.
-    for a, b, tall, r in (((13.6, 1.4), (9.8, 2.6), 2.0, 0.95), ((18.0, -1.2), (15.0, 0.6), 1.35, 0.72), ((21.0, -3.6), (19.2, -2.2), 0.7, 0.45)):
-        line = [at(gorge.lerp(a[0], b[0], t), low - 0.9 + (tall + 0.9) * math.sin(math.pi * t), gorge.lerp(a[1], b[1], t)) for t in [i / 16 for i in range(17)]]
-        radii = [r] * 17
-        p.join(scaled(line, radii)).join(fins(line, radii, 3, 0.95))
-    ahead = Vector((-0.45, -1, 0)).normalized()
-    neck = curve([at(8.6, low - 1.2, 2.6), at(7.3, low + 1.0, 2.9), at(7.8, low + 3.0, 2.4), at(7.4, low + 4.6, 3.0), at(6.9, low + 5.4, 3.9)], 26)
-    radii = [1.0 - 0.36 * i / 26 for i in range(27)]
-    p.join(scaled(neck, radii, front=ahead)).join(fins(neck, radii, 4, 0.9, ahead))
+    n = 150
+    line = [Vector((0, DRAGON_LONG * (1 - i / n), 0)) for i in range(n + 1)]
+    radii = [dragon_radius(q.y) for q in line]
+    body = scaled(line, radii, 14).join(fins(line, radii, 3, 1.0))
+    for s in (-1, 0, 1):
+        body.join(g.lock((0, DRAGON_LONG - 0.6, 0), (s * 1.3, DRAGON_LONG + (2.6 if s == 0 else 1.9), 0.5 - abs(s) * 0.3), 0.42, FIN, 0.4))
+    g.to_object('body', body, m)
+
+    size = Matrix.Scale(1.42, 4)
+    seat = size @ T((0, -0.35, 0.18))
     head = Part()
     head.join(g.ball(0.95, SCALE, 16, 11, (1.0, 1.0, 0.9)))
-    head.join(g.ball(0.72, SCALE_LIGHT, 14, 9, (1.05, 1.0, 0.68)), T((0, -0.85, -0.18)))
-    head.join(g.ball(0.66, BELLY, 14, 9, (1.05, 1.0, 0.5)), T((0, -0.82, -0.42)))
+    head.join(g.ball(0.72, SCALE_LIGHT, 14, 9, (1.05, 1.0, 0.68)), T((0, -0.85, -0.12)))
+    head.join(g.ball(0.60, HEART, 12, 8, (1.0, 0.95, 0.42)), T((0, -0.80, -0.36)))
     for s in (-1, 1):
         head.join(g.ball(0.30, c.WHITE, 12, 8), T((s * 0.46, -0.62, 0.52)))
         head.join(g.ball(0.17, c.INK, 10, 7), T((s * 0.45, -0.85, 0.54)))
         head.join(g.ball(0.06, c.WHITE, 6, 5), T((s * 0.45 + 0.06, -1.0, 0.61)))
-        head.join(g.ball(0.15, c.BLUSH.blend(c.FLOWER_PINK, 0.6), 8, 6, (1, 0.5, 0.7)), T((s * 0.72, -0.98, -0.16)))
-        head.join(g.ball(0.06, CREASE, 6, 5), T((s * 0.22, -1.52, 0.06)))
-        head.join(g.lock((s * 0.42, 0.1, 0.65), (s * 0.72, 0.75, 1.75), 0.17, BELLY, 1.0)).join(g.lock((s * 0.55, 0.4, 1.1), (s * 1.0, 0.3, 1.55), 0.10, BELLY, 1.0))
-        head.join(g.lock((s * 0.8, 0.25, 0.1), (s * 1.75, 0.65, 0.45), 0.32, FIN, 0.35)).join(g.lock((s * 0.8, 0.3, -0.15), (s * 1.6, 0.75, -0.25), 0.26, FIN, 0.35))
-        whisker = curve([(s * 0.6, -1.3, -0.1), (s * 1.15, -1.5, -0.25), (s * 1.5, -1.35, -0.75), (s * 1.75, -1.45, -0.95)], 8)
+        head.join(g.ball(0.15, c.BLUSH.blend(c.FLOWER_PINK, 0.6), 8, 6, (1, 0.5, 0.7)), T((s * 0.72, -0.98, -0.10)))
+        head.join(g.ball(0.06, CREASE, 6, 5), T((s * 0.22, -1.52, 0.10)))
+        head.join(g.lock((s * 0.42, 0.1, 0.65), (s * 0.72, 0.95, 1.85), 0.17, BELLY, 1.0)).join(g.lock((s * 0.55, 0.5, 1.15), (s * 1.0, 0.45, 1.65), 0.10, BELLY, 1.0))
+        head.join(g.lock((s * 0.8, 0.25, 0.1), (s * 1.75, 0.85, 0.45), 0.32, FIN, 0.35)).join(g.lock((s * 0.8, 0.3, -0.15), (s * 1.6, 0.95, -0.25), 0.26, FIN, 0.35))
+        whisker = curve([(s * 0.6, -1.3, -0.05), (s * 1.25, -1.35, -0.1), (s * 1.75, -0.7, -0.3), (s * 2.2, 0.3, -0.2)], 10)
         head.join(thread(whisker, 0.045, FIN, segments=6))
-    smile = curve([(-0.52, -1.27, -0.2), (-0.3, -1.5, -0.32), (0, -1.58, -0.36), (0.3, -1.5, -0.32), (0.52, -1.27, -0.2)], 10)
-    head.join(thread(smile, 0.035, CREASE, segments=6))
     for i in range(4):
-        head.join(g.lock((0, 0.15 + 0.22 * i, 0.75 - 0.18 * i), (0, 0.75 + 0.25 * i, 1.35 - 0.3 * i), 0.24, FIN, 0.5))
-    p.join(head, T(neck[-1] + Vector((-0.1, -0.35, 0.35))) @ rot('Z', -24) @ rot('X', 6))
-    # White water where he breaks the surface.
-    for x, z, r in ((8.0, 2.75, 1.35), (13.6, 1.4, 1.2), (9.9, 2.6, 1.1), (18.0, -1.2, 0.95), (15.0, 0.6, 0.95), (21.0, -3.6, 0.65), (19.2, -2.2, 0.65)):
-        p.join(g.lathe([(r, 0.05), (r * 1.18, 0.05)], 18, [Paint('#eafaf2', '#bfe3dc')]), T(at(x, low, z)))
-    g.to_object('dragon', p, m)
+        head.join(g.lock((0, 0.05 + 0.2 * i, 0.8 - 0.12 * i), (0, 0.85 + 0.25 * i, 1.45 - 0.2 * i), 0.24, FIN, 0.5))
+    g.to_object('head', Part().join(head, seat), m)
+    jaw = g.ball(0.66, BELLY, 14, 9, (1.05, 1.0, 0.42)).join(g.ball(0.50, HEART, 12, 6, (1.0, 1.0, 0.3)), T((0, -0.02, 0.12)))
+    # On its hinge under his eyes.
+    g.to_object('jaw', Part().join(Part().join(jaw, T((0, -0.55, -0.18))), size), m, None, seat @ Vector((0, -0.27, -0.27)))
+
+    leg = limb((0, 0, 0), (0.75, 0.5, -0.75), 0.55, 0.36).recolour(lambda p_, n_, paint: SCALE)
+    leg.join(limb((0.75, 0.5, -0.75), (0.95, -0.25, -1.45), 0.34, 0.26).recolour(lambda p_, n_, paint: SCALE_LIGHT))
+    leg.join(g.ball(0.40, SCALE_LIGHT, 12, 8, (1, 1.15, 0.6)), T((0.97, -0.45, -1.55)))
+    for x in (-0.24, 0.0, 0.24):
+        leg.join(g.lock((0.97 + x, -0.75, -1.58), (0.97 + x * 1.5, -1.25, -1.72), 0.12, BELLY, 1.0))
+    g.to_object('leg', leg, m)
     save('lake_dragon')
 
 
 BUILDERS = {'lake_land': lake_land, 'lake_rocks': lake_rocks, 'lake_water': lake_water, 'lake_stones': lake_stones, 'lake_giant': lake_giant, 'lake_dragon': lake_dragon,
-            'word_stone': word_stone, 'tricky_words': tricky_words, 'lock_post': lock_post}
+            'word_stone': word_stone, 'tricky_words': tricky_words, 'lever': lever, 'lock_post': lock_post}

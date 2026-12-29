@@ -1,4 +1,6 @@
+import { finaleFlight } from '../game/finale';
 import lake from './lake.json';
+import type { FlightStop } from '../camera/Cutaway';
 import type { Placement, ScenePlan } from './scenePlan';
 
 /**
@@ -25,6 +27,7 @@ const rock = thing('rock');
 const spot = (model: Placement['model'], x: number, z: number, yaw: number, clear: number): Placement => ({ id: model, model, x, z, yaw, floor: [clear, clear] });
 const lotus = (x: number, z: number): Placement => ({ ...thing('lotus')(x, z, 1.3), y: lake.water + 0.05 });
 const { giant, dais, crossing } = lake;
+const GIANT_TREE = 'giant tree';
 
 export const LAKE: ScenePlan = {
   ground: 'lakeLand',
@@ -49,8 +52,8 @@ export const LAKE: ScenePlan = {
     { x: -34, y: 9, z: -36, width: 30, height: 9, strength: 0.55 },
   ],
   placements: [
-    { ...blossom(giant.x + 0.5, giant.z + 0.3, 1.2), y: dais.top - 0.1 + (10.5 + giant.seat) * giant.scale },
-    lotus(-6.4, 11.4), lotus(-8.2, 9.8), lotus(8.6, 12.6), lotus(-11, 12), lotus(19.6, 3.4), lotus(-19.4, 3.8), lotus(-18.2, -0.6), lotus(11.4, -8.4), lotus(-11.6, -7.6),
+    { ...blossom(giant.x + 0.5, giant.z + 0.3, 1.2), id: GIANT_TREE, y: dais.top - 0.1 + (10.5 + giant.seat) * giant.scale },
+    lotus(-6.4, 11.4), lotus(-8.2, 9.8), lotus(8.6, 12.6), lotus(-11, 12), lotus(19.6, 3.4), lotus(-19.4, 3.8), lotus(-18.2, -0.6), lotus(15.4, -6.2), lotus(-14.6, -4.0),
     // The landing and the south shore; low things only, between the camera and the lake.
     gold(5.0, 18.4, 0.7), rock(9.2, 17.0, 0.9), gold(7.4, 24.6, 0.8), bush(-4.6, 26.4, 0.7),
     spot('koiPond', -10, 25.2, 0, 2.9), spot('stoneTurtle', 14.2, 24.6, 12, 2.4),
@@ -73,21 +76,45 @@ export const LAKE: ScenePlan = {
     ],
   },
   crossing: {
-    rows: lake.rows, columns: crossing.columns, y: crossing.y, water: lake.water, shore: { x: 0, z: 17 }, locks: lake.locks, from: { x: -4.2, y: 1.2, z: 20 },
+    rows: lake.rows, columns: crossing.columns, y: crossing.y, water: lake.water, shore: { x: 0, z: 17 }, locks: lake.locks, lever: { ...lake.lever, y: dais.top }, giantTree: GIANT_TREE,
+    dance: { y: dais.top, player: [-1.15, -3.2], annette: [1.05, -3.2], keepers: [[-3.1, -3.7], [4.4, -3.4], [-2.4, -5.2], [4.2, -5.2], [-1.1, -5.7], [1.6, -5.6], [-4.6, -4.9], [0.2, -5.2]] },
+    from: { x: -4.2, y: 1.2, z: 20 },
     shots: {
+      // All of him from above, down to his head as his eyes open, and over his back to a lock that shakes.
+      sleeper: [
+        { eye: [3, 17, 17], at: [1.5, -0.5, 2.2], seconds: 0 },
+        { eye: [7, 7.4, 10.6], at: [9, -0.5, 0.8], seconds: 2.3 },
+        { eye: [7.4, 6.6, 9.8], at: [8.9, -0.5, 1.2], seconds: 1.3 },
+        { eye: [-5.6, 3.4, 6], at: [-7.1, 1.0, -1.7], seconds: 2.4 },
+      ],
       stones: { eye: [0, 9.5, 22.5], at: [0, 0, 7] },
-      locks: lake.locks.map(([x, z]) => ({ eye: [x * 0.8, 3.2, z + 7.5], at: [x, 1.0, z] })),
-      giant: { eye: [0, 11, 24], at: [0, 13.2, -15] },
-      dragon: { eye: [2.2, 4.4, 17.5], at: [6.5, 4.2, 0] },
+      // His face as he wakes, his arm out over the water, his fingers on the lock, and the heart on his chest: GIANT's times, less the flight there.
+      reach: lake.locks.map(([x, z]): FlightStop[] => [
+        { eye: [x * 0.3, 11, 9], at: [0, 14.2, -14], seconds: 0 },
+        { eye: [x * 0.55, 10.5, 12], at: [x * 0.15, 12, -13], seconds: 1.3 },
+        { eye: [x * 1.25, 6.5, 14], at: [x * 0.6, 5.5, -7], seconds: 1.8 },
+        { eye: [x * 1.3, 4.4, z + 10], at: [x * 0.92, 2.6, z - 1], seconds: 1.5 },
+        { eye: [x * 0.35, 11, 6], at: [0, 11.6, -13], seconds: 2.6 },
+      ]),
+      finale: finaleFlight(),
     },
   },
+  // The whole lake, the giant's face, the bell on its hill, over the water to the crystal cave, the pier, and Chuck.
+  tour: [
+    { eye: [0, 23, 38], at: [0, 5, -8], seconds: 0 },
+    { eye: [-4, 14, 7], at: [0, 14, -15], seconds: 3 },
+    { eye: [-19, 9, 6], at: [-28.2, 5.2, -9], seconds: 2.6 },
+    { eye: [-1, 9, 9], at: [2, 2, -10], seconds: 2 },
+    { eye: [18, 6, 4], at: [27, 2.2, -11], seconds: 2 },
+    { eye: [13, 6, 22], at: [9.5, 0.8, 11], seconds: 2.4 },
+  ],
   home: lake.home,
   annette: [[-4.2, 20], [-4.2, 20.2]].map(([x, z]) => ({ x, z })),
   bounds: lake.bounds,
   lookouts: [
     { name: 'arriving', west: -3.4, east: 3.4, north: 17.6, south: 24, shot: { distance: 15, pitch: 5 * DEG, lookHeight: 6.2 } },
-    { name: 'the word stones', west: -4, east: 4, north: 1.6, south: 16.4, shot: { distance: 11.5, pitch: 27 * DEG, lookHeight: 2.2 } },
-    { name: 'under the giant', west: -9, east: 9, north: -7, south: 1, lookUp: true, shot: { distance: 14, pitch: 3 * DEG, lookHeight: 7 } },
+    { name: 'the word stones', west: -4, east: 4, north: 1.6, south: 16.4, shot: { distance: 11.5, pitch: 27 * DEG, lookHeight: 2.2 }, later: { distance: 8, pitch: 9 * DEG, lookHeight: 1.4 } },
+    { name: 'under the giant', west: -9, east: 9, north: -7, south: 1, lookUp: true, shot: { distance: 14, pitch: 3 * DEG, lookHeight: 7 }, later: { distance: 5.2, pitch: 9 * DEG, lookHeight: 1.7 } },
     { name: 'the hilltop', west: -32, east: -25, north: -10, south: -2, shot: { distance: 14, pitch: 11 * DEG, lookHeight: 3 } },
     { name: 'the east shore', west: 23, east: 30, north: -11, south: -3, shot: { distance: 14, pitch: 9 * DEG, lookHeight: 4 } },
   ],

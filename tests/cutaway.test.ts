@@ -19,4 +19,36 @@ describe('Cutaway', () => {
     expect(cut.active).toBe(false);
     expect(last).toEqual({ x: 0, y: 5, z: 10 });
   });
+
+  const tour = [{ eye: [0, 20, 40], at: [0, 0, 0], seconds: 0 }, { eye: [-20, 9, 6], at: [-28, 5, -9], seconds: 3 }, { eye: [20, 6, 4], at: [27, 2, -11], seconds: 3 }] as const;
+  const fly = (cut: Cutaway, seconds: number) => {
+    const eyes = [];
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      const eye = { x: 0, y: 5, z: 10 };
+      cut.apply(eye, { x: 0, y: 0, z: 0 });
+      eyes.push(eye);
+      cut.update(1 / 60);
+    }
+    return eyes;
+  };
+
+  it('flies a tour from its first stop through all the others and home, without a jump', () => {
+    const cut = new Cutaway();
+    cut.fly(tour, { cut: true });
+    const eyes = fly(cut, 6 + FLIGHT + 0.1);
+    expect(eyes[0]).toEqual({ x: 0, y: 20, z: 40 });
+    for (const { eye } of tour) expect(Math.min(...eyes.map(({ x, y, z }) => Math.hypot(x - eye[0], y - eye[1], z - eye[2])))).toBeLessThan(0.4);
+    eyes.slice(1).forEach((eye, i) => expect(Math.hypot(eye.x - eyes[i].x, eye.y - eyes[i].y, eye.z - eyes[i].z)).toBeLessThan(0.8));
+    expect(cut.active).toBe(false);
+  });
+
+  it('can be cut short, and still comes home smoothly', () => {
+    const cut = new Cutaway();
+    cut.fly(tour, { cut: true });
+    const before = fly(cut, 2);
+    cut.skip();
+    const after = fly(cut, FLIGHT + 0.1);
+    expect(Math.hypot(after[0].x - before[before.length - 1].x, after[0].z - before[before.length - 1].z)).toBeLessThan(0.6);
+    expect(cut.active).toBe(false);
+  });
 });

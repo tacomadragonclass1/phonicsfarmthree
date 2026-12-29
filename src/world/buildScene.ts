@@ -241,6 +241,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     model.position.set(place.x, place.y ?? groundY(place.x, place.z), place.z);
     model.rotation.y = place.yaw * DEG;
     model.scale.setScalar(place.scale ?? 1);
+    if (place.id === plan.crossing?.giantTree) model.name = place.id;
     scene.add(model);
     const entry = MODELS[place.model];
     const sails = model.getObjectByName('sails');
@@ -286,11 +287,8 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     water.traverse((node) => { if (node instanceof THREE.Mesh) node.material = material; });
     drawAt(water, DRAW.water);
     scene.add(water);
-    const sleeper = water.getObjectByName('sleeper');
     moving.push((time) => {
       material.time = time;
-      // It stirs in its sleep.
-      sleeper?.position.set(0.35 * Math.sin(time * 0.5), 0, 0.25 * Math.sin(time * 0.37));
     });
   }
 

@@ -7,34 +7,48 @@ import type { KeeperSpot } from './scenePlan';
 import { wordShapes } from './wordShapes';
 
 const DEG = Math.PI / 180;
-/** The open scroll hangs in the air over its keeper's head, this high at its middle. */
-const SCROLL_HEIGHT = 2.35;
+/** The open scroll stands in its keeper's lap between its two fists, leaning back to be read. */
+const HELD = { y: 0.68, z: 0.62, lean: -0.3, scale: 0.68 } as const;
 const PAPER_WIDTH = 1.75;
 const ROLLED = 0.02;
 const WORD_SIZE = 0.86;
 /** Light standing over a scroll nobody has claimed yet. */
 const BEAM_HEIGHT = 6;
-const GONE_SECONDS = 1.1;
+const BEAM_CLOSE = 5;
+/** The right scroll rolls up, then goes under his arm; later from there to Annette. */
+const ROLL_UP = 0.45;
+const FLY = 0.4;
+const ARC = 0.5;
+/** The rolled one under his arm, beside the size it has in the model. */
+const TUCKED = 1.2;
 
-interface Keeper { root: THREE.Object3D; roll: THREE.Object3D; beam: THREE.Mesh; word: string | null; hop: number; gone: number; lapY: number }
+interface Keeper {
+  root: THREE.Object3D; holding: THREE.Object3D; resting: THREE.Object3D;
+  scroll: THREE.Object3D; paper: THREE.Object3D; rods: readonly THREE.Object3D[]; ink: THREE.Mesh;
+  beam: THREE.Mesh; word: string | null; hop: number; yaw: number; size: number; lift: number;
+}
 
-/** The little stone keepers: what each has in its lap, and the one scroll that is open. */
+/** The little stone keepers with their open scrolls, and the one scroll that is on its way to Annette. */
 export class ScrollKeepers implements Scrolls {
   private readonly keepers: Keeper[];
-  private readonly scroll: THREE.Object3D;
-  private readonly paper: THREE.Object3D;
-  private readonly rods: readonly THREE.Object3D[];
-  private readonly ink: THREE.Mesh;
+  private readonly roll = new THREE.Group();
   private readonly shapes: Map<string, THREE.BufferGeometry>;
   private readonly light: THREE.MeshBasicMaterial;
-  private reader: number | null = null;
-  private openTo = 0;
-  private open = 0;
+  /** The scroll being taken: from this keeper, for this long. */
+  private taking: { keeper: number; time: number } | null = null;
+  private handing: number | null = null;
+  private readonly from = new THREE.Vector3();
+  private readonly near = new THREE.Vector3();
+  private readonly to = new THREE.Vector3();
+  private readonly turned = new THREE.Quaternion();
   private clock = 0;
 
   constructor(options: { spots: readonly KeeperSpot[]; heights: readonly number[]; scene: THREE.Scene; library: AssetLibrary }) {
     const { spots, heights, scene, library } = options;
     const stone = new GouacheMaterial();
+    const parchment = new GouacheMaterial({ keep: 0.9 });
+    const inkPaint = new GouacheMaterial({ keep: 0.95 });
+    this.shapes = wordShapes(library);
     this.light = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     const beam = beamShape();
     this.keepers = spots.map((spot, i) => {
@@ -46,107 +60,172 @@ export class ScrollKeepers implements Scrolls {
         const node = root.getObjectByName(`hat${hat}`);
         if (node) node.visible = hat === i % 4;
       }
-      const roll = root.getObjectByName('scroll');
-      if (!roll) throw new Error('keeper.glb has no "scroll"');
+      const rolled = part(root, 'scroll');
+      rolled.visible = false;
+      if (i === 0) {
+        const own = rolled.clone();
+        own.visible = true;
+        // As modelled it lies across a lap; under an arm it lies fore and aft.
+        own.position.set(0, 0, 0);
+        own.rotation.y = Math.PI / 2;
+        applyGouache(own, {}, parchment);
+        this.roll.add(own);
+      }
+      const scroll = library.instantiate('scroll');
+      applyGouache(scroll, {}, parchment);
+      scroll.position.set(0, HELD.y, HELD.z);
+      scroll.rotation.x = HELD.lean;
+      scroll.scale.setScalar(HELD.scale);
+      const ink = new THREE.Mesh(new THREE.BufferGeometry(), inkPaint);
+      ink.rotation.x = Math.PI / 2;
+      ink.position.set(0, -0.02, 0.03);
+      scroll.add(ink);
+      root.add(scroll);
       const glow = new THREE.Mesh(beam, this.light);
       glow.name = 'mist beam';
       glow.position.set(spot.x, heights[i] + 0.1, spot.z);
       glow.renderOrder = 5;
       scene.add(root, glow);
-      return { root, roll, beam: glow, word: null, hop: 0, gone: 0, lapY: roll.position.y };
+      return {
+        root, holding: part(root, 'holding'), resting: part(root, 'resting'), scroll, paper: part(scroll, 'paper'), rods: [part(scroll, 'left'), part(scroll, 'right')], ink,
+        beam: glow, word: null, hop: 0, yaw: spot.yaw * DEG, size: 1, lift: 0,
+      };
     });
-    this.scroll = library.instantiate('scroll');
-    applyGouache(this.scroll, { keep: 0.9 });
-    const [paper, left, right] = ['paper', 'left', 'right'].map((name) => {
-      const node = this.scroll.getObjectByName(name);
-      if (!node) throw new Error(`scroll.glb has no "${name}"`);
-      return node;
-    });
-    this.paper = paper;
-    this.rods = [left, right];
-    this.shapes = wordShapes(library);
-    this.ink = new THREE.Mesh(new THREE.BufferGeometry(), new GouacheMaterial({ keep: 0.95 }));
-    this.ink.rotation.x = Math.PI / 2;
-    this.ink.position.set(0, -0.02, 0.03);
-    this.scroll.add(this.ink);
-    this.scroll.visible = false;
-    scene.add(this.scroll);
+    this.roll.name = 'taken scroll';
+    this.roll.visible = false;
+    scene.add(this.roll);
+    this.deal(spots.map(() => null));
   }
 
   deal(words: readonly (string | null)[]): void {
-    this.reader = null;
-    this.openTo = 0;
+    this.taking = null;
+    this.handing = null;
+    this.roll.visible = false;
     this.keepers.forEach((keeper, i) => {
       keeper.word = words[i];
-      keeper.gone = 0;
-      keeper.roll.visible = keeper.word !== null;
-      keeper.roll.position.y = keeper.lapY;
-      keeper.roll.scale.setScalar(1);
+      if (keeper.word !== null) keeper.ink.geometry = this.shapes.get(keeper.word) ?? keeper.ink.geometry;
+      this.hold(keeper, keeper.word !== null);
+      this.unrolled(keeper, 1);
     });
   }
 
-  unroll(index: number): void {
+  /** Off to the party: it stands here from now on, facing the same way as the guests. */
+  bringTo(index: number, at: { x: number; y: number; z: number }): void {
     const keeper = this.keepers[index];
-    this.reader = index;
-    this.open = 0;
-    this.openTo = 1;
-    keeper.roll.visible = false;
-    keeper.hop = 1;
-    this.ink.geometry = this.shapes.get(keeper.word ?? '') ?? this.ink.geometry;
-    this.scroll.visible = true;
+    keeper.root.position.set(at.x, at.y, at.z);
+    keeper.yaw = Math.atan2(-at.x * 0.4, 6);
+    keeper.size = 0.01;
+    // Hands free for dancing.
+    keeper.word = null;
+    this.hold(keeper, false);
+    keeper.lift = 0;
   }
 
-  roll(index: number): void {
-    this.openTo = 0;
+  get count(): number {
+    return this.keepers.length;
+  }
+
+  nod(index: number): void {
     this.keepers[index].hop = 1;
   }
 
-  give(index: number): void {
-    const keeper = this.keepers[index];
-    keeper.word = null;
-    keeper.gone = GONE_SECONDS;
-    keeper.hop = 1;
+  take(index: number): void {
+    this.keepers[index].word = null;
+    this.taking = { keeper: index, time: 0 };
   }
 
-  /** `yaw` is the way the camera looks: an open scroll is turned to be read. */
-  update(dt: number, yaw: number): void {
+  handOver(): void {
+    this.taking = null;
+    this.handing = 0;
+    this.from.copy(this.roll.position);
+  }
+
+  /** `arm` is where he carries a scroll, `annette` where she takes it. */
+  update(dt: number, arm: THREE.Object3D, annette: THREE.Vector3, beat: number | null = null): void {
     this.clock += dt;
+    arm.updateWorldMatrix(true, false);
+    arm.getWorldPosition(this.near);
     this.keepers.forEach((keeper, i) => {
       const { root, beam } = keeper;
       keeper.hop = Math.max(0, keeper.hop - dt * 1.7);
       const bounce = Math.sin(keeper.hop * Math.PI * 2) * keeper.hop;
-      root.scale.set(1 + 0.06 * bounce, 1 - 0.09 * bounce, 1 + 0.06 * bounce);
-      const wide = keeper.word !== null && this.reader !== i ? 1 + 0.12 * Math.sin(this.clock * 1.6 + i) : 0;
+      keeper.size = damp(keeper.size, 1, 9, dt);
+      // Stone, but round: squashed on the beat, up off it, every other one the other way about.
+      const way = i % 2 ? 1 : -1, swing = beat === null ? 0 : Math.sin(Math.PI * beat), squash = beat === null ? 0 : 0.10 * Math.cos(2 * Math.PI * beat);
+      root.rotation.set(0, keeper.yaw + (beat === null ? 0 : way * 0.55 * Math.sin(Math.PI * 0.5 * beat)), way * 0.20 * swing);
+      const stand = keeper.lift;
+      keeper.lift = beat === null ? 0 : 0.30 * Math.abs(swing);
+      root.position.y += keeper.lift - stand;
+      root.scale.set(1 + 0.06 * bounce + squash, 1 - 0.09 * bounce - squash, 1 + 0.06 * bounce + squash).multiplyScalar(keeper.size);
+      // Only to be seen from afar: beside him it would hang over the word like a veil.
+      const wide = keeper.word !== null && this.near.distanceToSquared(root.position) > BEAM_CLOSE ** 2 ? 1 + 0.12 * Math.sin(this.clock * 1.6 + i) : 0;
       const now = damp(beam.scale.x, wide, 4, dt);
       beam.visible = now > 0.01;
       beam.scale.set(Math.max(now, 0.001), 1, Math.max(now, 0.001));
     });
-    if (this.reader === null) return;
-    const keeper = this.keepers[this.reader];
-    this.open = damp(this.open, this.openTo, this.openTo ? 5 : 8, dt);
-    // Out of the keeper's lap and up; after the right word it goes on up, to Annette's notebook.
-    const rise = Math.min(1, this.open * 1.5);
-    const gone = keeper.gone > 0 ? 1 - (keeper.gone = Math.max(0.0001, keeper.gone - dt)) / GONE_SECONDS : 0;
-    const width = Math.max(ROLLED, PAPER_WIDTH * this.open * (1 - gone));
-    this.paper.scale.x = width;
-    this.rods.forEach((rod, k) => { rod.position.x = (k ? 1 : -1) * (width / 2 + 0.05); });
-    this.ink.scale.set(WORD_SIZE * Math.min(1, width / PAPER_WIDTH), WORD_SIZE, WORD_SIZE);
-    this.ink.visible = width > 0.5;
-    this.scroll.position.copy(keeper.root.position);
-    this.scroll.position.y += 0.7 + (SCROLL_HEIGHT - 0.7) * rise + 0.03 * Math.sin(this.clock * 2) + 4 * gone * gone;
-    this.scroll.rotation.set(0, yaw + Math.PI, 0);
-    this.scroll.scale.setScalar((0.35 + 0.65 * rise) * (1 - 0.7 * gone));
-    if (gone >= 0.99 || (this.openTo === 0 && this.open < 0.03)) {
-      this.scroll.visible = false;
-      keeper.roll.visible = keeper.word !== null;
-      keeper.gone = 0;
-      this.reader = null;
+    if (this.handing !== null) this.stepHanding(dt, annette);
+    else if (this.taking) this.stepTaking(dt, arm);
+  }
+
+  private stepTaking(dt: number, arm: THREE.Object3D): void {
+    if (!this.taking) return;
+    const { keeper: index } = this.taking;
+    const keeper = this.keepers[index];
+    const time = (this.taking.time += dt);
+    if (time < ROLL_UP) {
+      this.unrolled(keeper, 1 - time / ROLL_UP);
+      return;
     }
+    if (keeper.scroll.visible) {
+      this.hold(keeper, false);
+      keeper.hop = 1;
+      keeper.scroll.getWorldPosition(this.from);
+    }
+    this.to.copy(this.near);
+    arm.getWorldQuaternion(this.turned);
+    const t = Math.min(1, (time - ROLL_UP) / FLY);
+    this.roll.visible = true;
+    this.roll.position.lerpVectors(this.from, this.to, t);
+    this.roll.position.y += ARC * Math.sin(Math.PI * t);
+    this.roll.quaternion.copy(this.turned);
+    this.roll.scale.setScalar(1.3 + (TUCKED - 1.3) * t);
+  }
+
+  private stepHanding(dt: number, annette: THREE.Vector3): void {
+    this.handing = (this.handing ?? 0) + dt;
+    const t = Math.min(1, this.handing / FLY);
+    this.roll.position.lerpVectors(this.from, this.to.set(annette.x, annette.y + 0.8, annette.z), t);
+    this.roll.position.y += ARC * Math.sin(Math.PI * t);
+    this.roll.scale.setScalar(Math.max(0.01, TUCKED * (1 - 0.6 * t)));
+    if (t < 1) return;
+    this.roll.visible = false;
+    this.handing = null;
+  }
+
+  /** With a scroll its fists are up on the rods; without, its hands lie in its lap. */
+  private hold(keeper: Keeper, holding: boolean): void {
+    keeper.scroll.visible = keeper.holding.visible = holding;
+    keeper.resting.visible = !holding;
+  }
+
+  /** 1 is wide open, 0 rolled up. */
+  private unrolled(keeper: Keeper, open: number): void {
+    const width = Math.max(ROLLED, PAPER_WIDTH * open);
+    keeper.paper.scale.x = width;
+    keeper.rods.forEach((rod, k) => { rod.position.x = (k ? 1 : -1) * (width / 2 + 0.05); });
+    keeper.ink.scale.set(WORD_SIZE * open, WORD_SIZE, WORD_SIZE);
+    keeper.ink.visible = width > 0.5;
   }
 }
 
+function part(root: THREE.Object3D, name: string): THREE.Object3D {
+  const node = root.getObjectByName(name);
+  if (!node) throw new Error(`The keeper or its scroll has no "${name}"`);
+  return node;
+}
+
 /** A tall cone of light, bright at its foot and nothing at its top. */
-function beamShape(): THREE.BufferGeometry {
+export function beamShape(): THREE.BufferGeometry {
   const shape = new THREE.CylinderGeometry(1.0, 0.8, BEAM_HEIGHT, 14, 12, true);
   shape.translate(0, BEAM_HEIGHT / 2, 0);
   const { position } = shape.attributes;

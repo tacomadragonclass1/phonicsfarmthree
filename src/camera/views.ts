@@ -1,4 +1,4 @@
-import type { FollowCameraOptions, CloseUpShot } from './FollowCameraRig';
+import type { FollowCameraOptions, CloseUpShot, SnapBack } from './FollowCameraRig';
 
 const DEG = Math.PI / 180;
 
@@ -20,11 +20,18 @@ export const WALKING_VIEW = {
   distanceMax: 16,
 } as const satisfies FollowCameraOptions;
 
+/** A child may look round, but a camera left turned comes back after this many seconds, and swings home at this rate. */
+export const SNAP_BACK: SnapBack = { walking: 2.5, standing: 6 };
+export const SNAP_RATE = 3.5;
+
 /** Chuck with a letter, or two people talking: he fills nearly half the picture's height. */
 export const CLOSE_UP: CloseUpShot = { distance: 3.9, pitch: 24 * DEG, lookHeight: 0.8 };
 
-/** An open scroll, over the keeper it came from. */
-export const SCROLL_VIEW: CloseUpShot = { distance: 5.2, pitch: 10 * DEG, lookHeight: 1.65 };
+/** A keeper with its scroll, and him beside it. */
+export const SCROLL_VIEW: CloseUpShot = { distance: 4.2, pitch: 17 * DEG, lookHeight: 0.85 };
+
+/** Down at the water with him when a stone gives way. */
+export const FALL_VIEW: CloseUpShot = { distance: 5.2, pitch: 22 * DEG, lookHeight: 0.9 };
 
 /** The whole turntable from above its rim, so it reads as a circle, with room below for the play button. */
 export const CHOOSE_VIEW: CloseUpShot = { distance: 6.2, pitch: 24 * DEG, lookHeight: 0.35 };

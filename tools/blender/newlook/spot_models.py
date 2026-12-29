@@ -39,30 +39,41 @@ def slab(x, y, z):
 
 # ------------------------------------------------------------- the keepers ---
 
-def keeper():
-    """A chubby little stone child sitting with a scroll in its lap. Four different hats, one shown at a time."""
-    m = g.reset()
+def keeper_body(name, m, elbow, hand):
+    """The child itself, its arms going from the shoulder by `elbow` to `hand` (each for the left side)."""
     robe = [blob((0, 0.02, 0.52), (0.37, 0.32, 0.36)), blob((0, 0.0, 0.76), (0.28, 0.23, 0.2)), limb((0.36, -0.12, 0.33), (-0.10, -0.36, 0.31), 0.16, 0.12), limb((-0.36, -0.12, 0.33), (0.10, -0.38, 0.33), 0.16, 0.12)]
     skin = [blob((0, -0.02, 1.17), (0.36, 0.33, 0.34)), blob((0, 0.02, 1.50), (0.10, 0.10, 0.10))]
+    side = lambda s, q: (s * q[0], q[1], q[2])  # noqa: E731
+    wrist = Vector(elbow).lerp(Vector(hand), 0.82)
     for s in (-1, 1):
-        robe += [limb((s * 0.27, 0, 0.80), (s * 0.38, -0.12, 0.58), 0.10, 0.10), limb((s * 0.38, -0.12, 0.58), (s * 0.25, -0.36, 0.52), 0.10, 0.085)]
-        skin += [blob((s * 0.20, -0.40, 0.52), (0.085, 0.08, 0.08)), blob((s * 0.355, 0.0, 1.13), (0.055, 0.08, 0.12)), blob((s * 0.17, -0.24, 1.07), (0.12, 0.1, 0.1))]
+        robe += [limb((s * 0.27, 0, 0.80), side(s, elbow), 0.10, 0.10), limb(side(s, elbow), side(s, wrist), 0.10, 0.085)]
+        skin += [blob(side(s, hand), (0.085, 0.08, 0.08)), blob((s * 0.355, 0.0, 1.13), (0.055, 0.08, 0.12)), blob((s * 0.17, -0.24, 1.07), (0.12, 0.1, 0.1))]
     skin.append(blob((0, -0.345, 1.13), (0.04, 0.04, 0.035)))
-    vs, ns, fs = blend_solid(robe + skin, 0.03, 3, 1100)
+    vs, ns, fs = blend_solid(robe + skin, 0.03, 3, 1200)
     kinds = []
-    for name, blobs in (('robe', robe), ('skin', skin)):
+    for kind, blobs in (('robe', robe), ('skin', skin)):
         part = Part()
-        for b in blobs:
-            part.join(b)
-        kinds.append((name, BVHTree.FromPolygons(part.v, part.f)))
+        for one in blobs:
+            part.join(one)
+        kinds.append((kind, BVHTree.FromPolygons(part.v, part.f)))
     p, paints = Part(), []
     for v, n, dark in zip(vs, ns, hollows(vs, ns, fs, 0.4)):
         kind = min(kinds, key=lambda k: k[1].find_nearest(v)[3])[0]
         base = c.LIME.blend(c.LIME_DARK, 0.35) if kind == 'robe' else STONE_WARM.blend(c.CREAM, 0.35)
         paints.append(base.blend(c.FUR, 0.55 * smooth(0.4, 0.15, v.z)).times(1.06 - 0.7 * min(0.7, dark)))
     p.add(vs, ns, paints, fs)
+    g.to_object(name, p, m)
+    return BVHTree.FromPolygons(vs, fs)
+
+
+def keeper():
+    """A chubby little stone child sitting. `holding` has its fists up on the rods of an open scroll, `resting` its hands
+    in its lap; the game shows one of them. Four different hats, one shown at a time."""
+    m = g.reset()
+    keeper_body('holding', m, (0.50, -0.20, 0.62), (0.655, -0.60, 0.70))
+    tree = keeper_body('resting', m, (0.38, -0.12, 0.58), (0.20, -0.40, 0.52))
+    p = Part()
     # A red bib with a heart, tied on by somebody kind.
-    tree = BVHTree.FromPolygons(vs, fs)
     front = lambda x, z, lift: tree.ray_cast(Vector((x, -3, z)), Vector((0, 1, 0)))[0] + Vector((0, -lift, 0))  # noqa: E731
     rows = [[front(u * w, z, 0.025) for u in (-1, -0.6, -0.2, 0.2, 0.6, 1)] for z, w in ((0.90, 0.20), (0.80, 0.24), (0.70, 0.22), (0.62, 0.12))]
     bib = Part()

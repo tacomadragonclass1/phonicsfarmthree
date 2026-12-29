@@ -280,6 +280,13 @@ export const MODELS = {
     blocksCamera: false,
     castsShadow: true,
   },
+  lever: {
+    url: 'assets/models/lever.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
   lakeDragon: {
     url: 'assets/models/lake_dragon.glb',
     clips: [],
@@ -544,26 +551,28 @@ export const BOOK_LINES = {
 } as const;
 /** What she says as a page is closed: every word found, or some left for later. */
 export const ROUND_LINES = { all: 'annette_round_all', later: 'annette_round_later' } as const;
-/** What she says at the lake of tricky words. `step`, `ask` and `oops` come just before the word itself. */
+/** What she says at the lake of tricky words. `step`, `ask`, `says` and `keep` come just before the word itself. */
 export const LAKE_LINES = {
   gate: 'annette_lake_gate',
   intro: 'annette_lake_intro',
   story: 'annette_lake_story',
   how: 'annette_scroll_how',
   ask: ['annette_tricky1', 'annette_tricky2', 'annette_tricky3', 'annette_tricky4'],
-  good: ['annette_lake_good1', 'annette_lake_good2', 'annette_lake_good3'],
+  bring: 'annette_lake_bring',
+  yes: ['annette_lake_yes1', 'annette_lake_yes2', 'annette_lake_yes3'],
   write: 'annette_scroll_write',
   says: 'annette_scroll_says',
   keep: ['annette_scroll_keep1', 'annette_scroll_keep2'],
   stones: 'annette_scroll_stones',
   step: ['annette_step1', 'annette_step2', 'annette_step3'],
-  oops: ['annette_lake_oops1', 'annette_lake_oops2'],
+  splash: ['annette_lake_splash1', 'annette_lake_splash2', 'annette_lake_splash3'],
   check: 'annette_check_open',
   all: 'annette_check_all',
-  some: 'annette_check_some',
-  back: 'annette_check_back',
+  lever: 'annette_lake_lever',
+  wake: 'annette_lake_wake',
   lock: 'annette_lake_lock',
   free: 'annette_lake_free',
+  dance: 'annette_lake_dance',
 } as const;
 export const LAKE_VOICE: readonly string[] = Object.values(LAKE_LINES).flat();
 export const BOOK_VOICE: readonly string[] = [...Object.values(BOOK_LINES).flat(), ...Object.values(ROUND_LINES)];

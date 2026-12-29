@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LAMP_VERTEX, NIGHT, NIGHT_FRAGMENT } from './night';
+import { STIR, STIR_SPOTS } from './stir';
 import { HAZE_FRAGMENT, HAZE_PARS, LOW_MIST } from './mist';
 
 /**
@@ -31,7 +32,7 @@ export class WaterMaterial extends THREE.ShaderMaterial {
           #include <fog_vertex>
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uTime;
+        uniform float uTime; uniform float uStir; uniform float uChurn; uniform vec2 uSpots[${STIR_SPOTS}];
         varying vec3 vMarks; varying vec3 vWorld; varying vec3 vLamp;
         ${NIGHT_FRAGMENT}
         #include <color_pars_fragment>
@@ -55,6 +56,16 @@ export class WaterMaterial extends THREE.ShaderMaterial {
             glint = smoothstep(0.45, 0.85, fine);
             colour = mix(colour, vec3(0.42, 0.72, 0.70), 0.35 * smoothstep(0.35, 0.9, broad) * (1.0 - 0.6 * vMarks.y));
             colour = mix(colour, vec3(0.78, 0.94, 0.90), 0.55 * smoothstep(0.80, 0.86, fine) * (1.0 - 0.5 * vMarks.y));
+            if (uStir > 0.0) {
+              // Something moves below: rings run out from it, and the water shivers.
+              float rings = 0.0;
+              for (int i = 0; i < ${STIR_SPOTS}; i++) {
+                float d = distance(vWorld.xz, uSpots[i]);
+                rings += smoothstep(0.55, 0.95, sin(d * 3.4 - uChurn * 1.5)) * exp(-d * 0.42) * smoothstep(0.3, 1.0, d);
+              }
+              float shiver = smoothstep(0.62, 0.80, blotch(vWorld.xz * vec2(1.6, 3.4) + vec2(uChurn * 0.7, -uChurn)));
+              colour = mix(colour, vec3(0.90, 0.98, 0.95), uStir * min(1.0, 0.9 * rings + 0.38 * shiver));
+            }
             // A pale line that breathes along the bank.
             float lap = vMarks.x + 0.10 * sin(uTime * 0.9 + vWorld.x * 1.7 + vWorld.z * 1.3) + 0.25 * (fine - 0.5);
             colour = mix(colour, vec3(0.86, 0.97, 0.92), 0.7 * smoothstep(0.55, 0.68, lap));
@@ -69,7 +80,7 @@ export class WaterMaterial extends THREE.ShaderMaterial {
         }`,
     });
     this.uniforms.uLowMist = LOW_MIST;
-    Object.assign(this.uniforms, NIGHT);
+    Object.assign(this.uniforms, NIGHT, STIR);
   }
 
   set time(seconds: number) {

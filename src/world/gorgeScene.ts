@@ -91,6 +91,17 @@ export const GORGE: ScenePlan = {
   // Beside the path and clear of it: Chuck starts next to her.
   annette: [[-9.4, 16.4], [-7.8, 15.4], [-7.2, 12.5], [-4.2, 8.6], [0.6, 6.2], [4.6, 6.1], [8.6, 6.0], [13, 7.4], [18.4, 4.2], [21.6, -0.7]].map(([x, z]) => ({ x, z })),
   gate: { x: gorge.gate.x, z: gorge.gate.z, shot: { eye: [gorge.gate.x, 3.0, 6.2], at: [gorge.gate.x, 1.7, gorge.gate.z] } },
+  // The whole gorge, the windmill, along the rope bridge to the cottage, down past the moon gate, up the river, and Chuck.
+  tour: [
+    { eye: [6, 26, 40], at: [2, 2, 0], seconds: 0 },
+    { eye: [-5, 14.5, 3], at: [-12.6, 12.4, -12], seconds: 3.2 },
+    { eye: [-1, 14.6, 1], at: [2, 9.6, -14], seconds: 1.9 },
+    { eye: [13, 14.5, 1], at: [10, 11.4, -12.5], seconds: 2.1 },
+    { eye: [22.2, 4.6, 5.2], at: [23, 1.7, -3], seconds: 2.4 },
+    // Up over the copse, not through it.
+    { eye: [19, 13, 9.5], at: [14, 1.5, 1], seconds: 1.7 },
+    { eye: [12, 8, 21.5], at: [5.6, 0.8, 8], seconds: 1.7 },
+  ],
   bounds: gorge.bounds,
   house: { model: 'hut', x: gorge.hut.x, y: top + 0.12, z: gorge.hut.z, halfWidth: gorge.hut.halfWidth, halfDepth: gorge.hut.halfDepth, door: [gorge.hut.door[0], gorge.hut.door[1]] },
   lookouts: [

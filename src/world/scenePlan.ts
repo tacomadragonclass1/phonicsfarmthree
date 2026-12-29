@@ -2,7 +2,7 @@ import { BLOCK_MODELS, type ModelId, KIDS } from '../assets/manifest';
 import type { LetterRound } from '../game/letterRounds';
 import type { Atmosphere } from '../assets/look/Daylight';
 import type { MistBank } from '../assets/look/mist';
-import type { CutawayShot } from '../camera/Cutaway';
+import type { CutawayShot, FlightStop } from '../camera/Cutaway';
 import type { CloseUpShot } from '../camera/FollowCameraRig';
 
 export interface Placement {
@@ -31,6 +31,8 @@ export interface Lookout {
   north: number;
   south: number;
   shot: CloseUpShot;
+  /** Instead of it once the dragon is free: low enough to look under him. */
+  later?: CloseUpShot;
   /** A moment only: this long, even if he walks on. */
   seconds?: number;
   /** Seconds before it may be shown again. Left out: every time he comes back to it. */
@@ -63,7 +65,13 @@ export interface CrossingPlan {
   /** Where the scrolls fly from: Annette's hands. */
   from: { x: number; y: number; z: number };
   locks: readonly (readonly number[])[];
-  shots: { stones: CutawayShot; locks: readonly CutawayShot[]; giant: CutawayShot; dragon: CutawayShot };
+  /** Beside the giant: it wakes him. */
+  lever: { x: number; y: number; z: number };
+  /** The placement that grows on his head and moves with it. */
+  giantTree: string;
+  shots: { sleeper: readonly FlightStop[]; stones: CutawayShot; reach: readonly (readonly FlightStop[])[]; finale: readonly FlightStop[] };
+  /** Where everybody dances at the end, by the giant's feet. */
+  dance: { y: number; player: readonly [number, number]; annette: readonly [number, number]; keepers: readonly (readonly [number, number])[] };
 }
 
 /** Where a little stone keeper sits. */
@@ -109,6 +117,8 @@ export interface ScenePlan {
   /** Annette's walk: she waits at its first point and leads the way to its last. */
   annette?: readonly { x: number; z: number }[];
   /** Doors that stay shut until every letter is home. */
+  /** Flown once on arriving, to show the place. */
+  tour?: readonly FlightStop[];
   gate?: { x: number; z: number; shot: CutawayShot };
   tricky?: TrickyPlan;
   crossing?: CrossingPlan;
@@ -128,7 +138,7 @@ export function modelsOf(plan: ScenePlan): ModelId[] {
   if (plan.letters.some((at) => at.raised)) ids.add('plinth');
   if (plan.annette) ids.add('annette').add('bubble').add('turntable');
   if (plan.tricky) ids.add('keeper').add('scroll').add('trickyWords');
-  if (plan.crossing) ids.add('wordStone').add('trickyWords').add('lockPost').add('lakeDragon').add('keeper');
+  if (plan.crossing) ids.add('wordStone').add('trickyWords').add('lockPost').add('lever').add('lakeDragon').add('keeper');
   if (plan.board) ids.add('communityBoard');
   if (plan.gate) ids.add('gateDoors');
   if (plan.distantTrees.length) ids.add('tree');

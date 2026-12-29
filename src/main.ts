@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Activatable, BlockState, Vec3 } from './core/contracts';
 import { FixedStepLoop } from './core/FixedStepLoop';
-import { clamp, damp } from './core/math';
+import { clamp, damp, nearSide } from './core/math';
 import { RETRY_WAITS, retrying } from './core/retrying';
 import { AssetLibrary, AssetLoadError } from './assets/AssetLibrary';
 import { packedModelLoader } from './assets/packedModels';
@@ -14,20 +14,21 @@ import { createGameCamera } from './camera/applyRig';
 import { Cutaway } from './camera/Cutaway';
 import { LookoutWatch } from './camera/LookoutWatch';
 import { boxOnScreen, overlaps, type ScreenRect } from './camera/onScreen';
-import { BOOK_VIEW, CHOOSE_VIEW, CLOSE_UP, LETTER_HOLD, SCROLL_VIEW, SLIDE_VIEW, TALK, WALKING_VIEW } from './camera/views';
+import { BOOK_VIEW, CHOOSE_VIEW, CLOSE_UP, FALL_VIEW, LETTER_HOLD, SCROLL_VIEW, SNAP_BACK, SNAP_RATE, SLIDE_VIEW, TALK, WALKING_VIEW } from './camera/views';
 import { CarryRules } from './game/CarryRules';
 import { roundLetters, roundWords, wordKey, type LetterRound } from './game/letterRounds';
 import { deal, LetterHunt } from './game/LetterHunt';
 import { freshPages, isComplete, PhonicsBook, STICKERS } from './game/PhonicsBook';
 import { LakeTrip } from './game/LakeTrip';
 import { ScrollHunt } from './game/ScrollHunt';
-import { freshTrip, LOCKS, mark, ROUND, trickyKeys, trickyWords, type TripProgress } from './game/trickyWords';
+import { freshTrip, LOCKS, mark, nextRound as nextTrickyWords, ROUND, trickyKeys, trickyWords, type TripProgress } from './game/trickyWords';
 import { Script } from './game/Script';
 import { ButtonSource } from './input/ButtonSource';
 import { GamepadSource } from './input/GamepadSource';
 import { InputManager } from './input/InputManager';
 import { KeyboardSource } from './input/KeyboardSource';
 import { PointerSource } from './input/PointerSource';
+import { SteadyStick } from './input/SteadyStick';
 import { PhysicsWorld } from './physics/PhysicsWorld';
 import { Hud, type ElLike } from './ui/Hud';
 import { ChooseView } from './ui/ChooseView';
@@ -36,6 +37,7 @@ import { NotebookView } from './ui/NotebookView';
 import { showFpsCounter } from './ui/FpsCounter';
 import { showPadDebug } from './ui/padDebug';
 import { BLOCK_SIZE, blockColliderCentre, buildScene, groundFromSky } from './world/buildScene';
+import { BEAT } from './game/finale';
 import { GORGE } from './world/gorgeScene';
 import { LAKE } from './world/lakeScene';
 import { LakeStage } from './world/LakeStage';
@@ -57,11 +59,15 @@ const TALK_HOLD = 1.2;
 const EARSHOT = 5;
 /** Seconds spent looking at the moon gate as it opens. */
 const GATE_HOLD = 3.6;
+/** Metres the camera trembles when the lake shakes. */
+const SHAKE = 0.05;
+/** Metres the lever can be reached from beyond the usual. */
+const LEVER_REACH = 1.1;
 /** Seconds for the mist to close over him, a little more than its fade in styles.css. */
 const MIST_SECONDS = 0.9;
 /** How far the picture shifts left to make room for the book, as a share of its width. */
 const BOOK_SHIFT = 0.25;
-/** How far to the side of a keeper he stands while its scroll is open. */
+/** How far to the side of a keeper he stands while its scroll is read. */
 const ASIDE = 1.05;
 /** How far a stick must be pushed to step along the letters, and how far back before it may step again. */
 const STEP_PUSH = 0.6;
@@ -73,7 +79,7 @@ const BUBBLE_HEIGHT = 2.35;
 const PAGE_PAUSE = 1.6;
 
 /** Where the game is: a vowel's letters are hunted, its page filled, the page told of; after the last vowel, the gate. */
-type Chapter = 'waiting' | 'telling' | 'hunting' | 'praise' | 'book' | 'gate' | 'leading' | 'lake' | 'mist';
+type Chapter = 'waiting' | 'touring' | 'telling' | 'hunting' | 'praise' | 'book' | 'gate' | 'leading' | 'lake' | 'mist';
 
 type Place = 'village' | 'lake' | 'test';
 
@@ -96,6 +102,8 @@ interface Shared {
   pages: ReturnType<typeof freshPages>;
   /** The moon gate, once opened, stays open. */
   gateOpen: boolean;
+  /** Places flown over already. */
+  toured: Set<Place>;
 }
 
 const copyVec = (from: Vec3, to: Vec3): void => {
@@ -136,10 +144,10 @@ async function boot(): Promise<void> {
       // Started further on, for a try: the words of the rounds before are known.
       const set = clamp(Math.trunc(Number(params.get('set'))) - 1, 0, LOCKS - 1) || 0;
       trip.told = true;
-      mark(trip, trickyWords.slice(0, set * ROUND).map((word) => ({ word, right: true })));
+      mark(trip, trickyWords.slice(0, set * ROUND));
     }
-    if (params.has('free')) mark(trip, trickyWords.map((word) => ({ word, right: true })));
-    shared = { canvas, ui, params, renderer, audio, hud, press: () => undefined, mist, kid: null, trip, pages: freshPages(GORGE.rounds ?? []), gateOpen: false };
+    if (params.has('free')) mark(trip, trickyWords);
+    shared = { canvas, ui, params, renderer, audio, hud, press: () => undefined, mist, kid: null, trip, pages: freshPages(GORGE.rounds ?? []), gateOpen: false, toured: new Set() };
     // Browsers only allow sound after a press; the first one of any kind unlocks it.
     const unlock = (): void => void audio.unlock().catch(() => undefined);
     window.addEventListener('pointerdown', unlock);
@@ -241,21 +249,34 @@ async function play(place: Place, shared: Shared): Promise<Place> {
     player.view.cheer();
     world.annette?.view.cheer();
   };
+  audio.dance(false);
   const seat = plan.annette?.[0];
   const scrolls = world.keepers && seat ? new ScrollHunt({
     keepers: world.keepers.feet, scrolls: world.keepers.view, notebook, progress: shared.trip, sound: sequencer, lines: LAKE_LINES,
     annette: { x: seat.x, y: groundFromSky(physics, seat.x, seat.z), z: seat.z },
     onRight: cheer, onDone: () => trip?.huntDone(),
   }) : null;
+  if (!shared.trip.free) scrolls?.setOut(nextTrickyWords(shared.trip));
   /** Whichever of the two games Annette is playing here. */
   const host = hunt ?? scrolls;
-  const stage = plan.crossing ? new LakeStage({ plan: plan.crossing, scene, library, physics }) : null;
+  const stage = plan.crossing ? new LakeStage({ plan: plan.crossing, scene, library, physics, keepers: world.keepers?.view ?? null, onBurst: (side) => audio.boom(side) }) : null;
   const trip = plan.crossing && plan.tricky && stage ? new LakeTrip({
     progress: shared.trip, sound: sequencer, lines: LAKE_LINES, stage, camera: cutaway,
-    shots: plan.crossing.shots, spots: plan.crossing, shore: plan.crossing.shore,
+    shots: plan.crossing.shots, spots: plan.crossing, shore: plan.crossing.shore, water: plan.crossing.water,
     groundY: (x, z) => groundFromSky(physics, x, z),
     notebook, startHunt: (words) => scrolls?.begin(words), onCheer: cheer, onCheck: () => audio.chime(740),
+    onLever: () => audio.clunk(), onTuneUp: () => void audio.tuneUp(BEAT).catch(console.error), onMusic: (playing) => audio.dance(playing),
+    toDance, dancers: plan.tricky.keepers.length, onSplash: () => audio.splash(), onStir: (seconds) => audio.rumble(seconds), onWhisk: () => { audio.chime(1175); world.annette?.view.cheer(); },
   }) : null;
+  /** On the island beside Annette's place; the camera is far off when he is moved. */
+  function toDance(): void {
+    if (!plan.crossing) return;
+    const { y, player: [x, z] } = plan.crossing.dance;
+    player.body.teleport({ x, y: y + 0.05, z });
+    facingYaw = 0;
+    copyVec(player.body.position, prev);
+    copyVec(player.body.position, curr);
+  }
   /** What the button works on besides letters. */
   const usable: Activatable[] = [];
   const fixtures: Activatable[] = [
@@ -263,11 +284,16 @@ async function play(place: Place, shared: Shared): Promise<Place> {
     ...(world.board ? [{ id: 'board', position: world.board, activate: () => visitBoard() }] : []),
     ...world.bells.map(({ position, ring }, i) => ({ id: `bell ${i}`, position: { ...position, z: position.z - 0.6 }, activate: () => { ring(); audio.chime(131); } })),
   ];
-  const setUsable = (): void => { usable.splice(0, usable.length, ...fixtures, ...(scrolls?.open ?? [])); };
+  /** Big, and with no letter or scroll near it to be mixed up with: it may be pulled from further off than anything else. */
+  const leverAt: Vec3 = { x: 0, y: 0, z: 0 };
+  const lever: Activatable[] = plan.crossing ? [{ id: 'lever', position: leverAt, activate: () => trip?.pull() }] : [];
+  const setUsable = (): void => {
+    if (plan.crossing) nearSide(plan.crossing.lever, player.body.position, LEVER_REACH, leverAt); usable.splice(0, usable.length, ...fixtures, ...(scrolls?.open ?? []), ...(trip?.leverReady ? lever : [])); };
   setUsable();
   const rules: CarryRules = new CarryRules({ world: physics, blocks: live, pedestals: [], activatables: usable });
 
-  const rig = new FollowCameraRig({ probe: physics, ...WALKING_VIEW });
+  const rig = new FollowCameraRig({ probe: physics, ...WALKING_VIEW, snapBack: SNAP_BACK, homeRate: SNAP_RATE });
+  const steady = new SteadyStick();
   rig.snap(player.body.position);
   const camera = createGameCamera(canvas.clientWidth / canvas.clientHeight);
 
@@ -293,7 +319,7 @@ async function play(place: Place, shared: Shared): Promise<Place> {
   /** Seconds the close-up stays even if he walks; after that, walking off ends it. */
   let closeUpHold = 0;
   /** What the close-up on screen is for: only a letter's ends when he walks. */
-  let showing: 'letter' | 'lookout' | 'talk' | 'slide' | 'book' | 'scroll' | null = null;
+  let showing: 'letter' | 'lookout' | 'talk' | 'slide' | 'book' | 'scroll' | 'giving' | 'fall' | null = null;
   let book: { game: PhonicsBook; view: BookView } | null = null;
   let bookShare = 0;
   let stepReady = true;
@@ -306,6 +332,8 @@ async function play(place: Place, shared: Shared): Promise<Place> {
   /** What he turns to while his book is open. */
   let bookAt = annetteAt;
   let mistTime = 0;
+  /** Seconds until the flight over the place begins; null once it has. */
+  let tourIn: number | null = null;
   let going: Place = 'village';
   let leave: (to: Place) => void = () => undefined;
   const left = new Promise<Place>((resolve) => { leave = resolve; });
@@ -335,7 +363,7 @@ async function play(place: Place, shared: Shared): Promise<Place> {
   sequencer.on('letterStarted', (key) => {
     if (!key.startsWith('annette')) return;
     world.annette?.view.setTalking(true);
-    if (walkedOff || showing === 'book' || showing === 'scroll' || notebook.isOpen || toAnnette() > EARSHOT) return;
+    if (walkedOff || showing === 'book' || showing === 'scroll' || showing === 'giving' || showing === 'fall' || notebook.isOpen || toAnnette() > EARSHOT) return;
     if (showing !== 'talk') closeUpHold = TALK_HOLD;
     showing = 'talk';
     rig.startCloseUp(TALK, { subject: annetteAt });
@@ -501,12 +529,36 @@ async function play(place: Place, shared: Shared): Promise<Place> {
     player.view = carousel.choose();
     player.view.cheer();
     rig.endCloseUp();
-    beginPlay();
+    arrive(true);
+  }
+
+  /** Here for the first time: a flight over it all, ending with him. The button cuts it short. `veiled`: the picture is on already, so mist hides the jump. */
+  function arrive(veiled: boolean): void {
+    hud.setActionVisible(!params.has('noui'));
+    measureButton();
+    // `?notour` goes straight to the game.
+    if (!plan.tour || shared.toured.has(place) || params.has('notour')) {
+      beginPlay();
+      return;
+    }
+    shared.toured.add(place);
+    chapter = 'touring';
+    tourIn = veiled ? MIST_SECONDS : 0;
+    if (veiled) mist.classList.add('is-thick');
+  }
+
+  function stepTour(dt: number, skip: boolean): void {
+    if (tourIn !== null) {
+      tourIn -= dt;
+      if (tourIn > 0) return;
+      tourIn = null;
+      cutaway.fly(plan.tour ?? [], { cut: true });
+      mist.classList.remove('is-thick');
+    } else if (!cutaway.active) beginPlay();
+    else if (skip) cutaway.skip();
   }
 
   function beginPlay(): void {
-    hud.setActionVisible(!params.has('noui'));
-    measureButton();
     if (trip) beginLake();
     else if (shared.gateOpen && plan.gate) leadToGate();
     else startHunt();
@@ -534,6 +586,12 @@ async function play(place: Place, shared: Shared): Promise<Place> {
   function beginLake(): void {
     chapter = 'lake';
     trip?.begin();
+    // `?lake&lever` starts at the giant's lever, `&set=3` with it before the third lock.
+    if (params.has('lever') && plan.crossing) {
+      const { lever: { x, y, z } } = plan.crossing;
+      player.body.teleport({ x: x - 1.6, y: y + 0.1, z: z + 1.2 });
+      trip?.skipToLever();
+    }
   }
 
   function beginHunt(): void {
@@ -545,7 +603,7 @@ async function play(place: Place, shared: Shared): Promise<Place> {
   const curr: Vec3 = { ...player.body.position };
   let facingYaw: number = plan.start.yaw * DEG;
   let slideSlope = 0;
-  /** Put back on his stone with the stick still pushed: he must let go first, or he runs onto the wrong one again. */
+  /** Put down on the beach with the stick still pushed: he must let go first, or he runs straight out again. */
   let letGo = false;
   let yawInput = 0;
   let pitchInput = 0;
@@ -558,10 +616,11 @@ async function play(place: Place, shared: Shared): Promise<Place> {
   function simulate(dt: number): void {
     const s = input.sample();
     // He stands still while a child is chosen, while the camera is away, and in the mist.
-    const free = chapter !== 'waiting' && !book && chapter !== 'gate' && chapter !== 'mist' && !trip?.holding && (scrolls?.reading ?? null) === null;
-    if (trip?.hop) letGo = true;
+    const free = chapter !== 'waiting' && chapter !== 'touring' && !book && chapter !== 'gate' && chapter !== 'mist' && !trip?.holding && !scrolls?.holding;
+    if (trip?.fall) letGo = true;
     else if (Math.hypot(s.moveX, s.moveY) < STEP_REST) letGo = false;
-    const dir = free && !letGo ? screenToWorld(s.moveX, s.moveY, rig.forwardYaw) : { x: 0, z: 0 };
+    const ahead = steady.yaw(s.moveX, s.moveY, rig.forwardYaw, rig.returning);
+    const dir = free && !letGo ? screenToWorld(s.moveX, s.moveY, ahead) : { x: 0, z: 0 };
     // The press that opens a book must not also press something in it.
     const reading = book !== null;
     copyVec(curr, prev);
@@ -571,21 +630,24 @@ async function play(place: Place, shared: Shared): Promise<Place> {
       facingYaw = ride.yaw;
       slideSlope = ride.pitch;
       copyVec(player.body.position, curr);
-    } else if (trip?.hop) {
-      player.body.teleport(trip.hop);
+    } else if (trip?.fall) {
+      player.body.teleport(trip.fall.at);
+      // Towards the camera in the water, to be seen; towards the stones on the beach.
+      facingYaw = trip.fall.flailing ? rig.forwardYaw + Math.PI : Math.PI;
       copyVec(player.body.position, curr);
     } else {
       if (s.jump && free) player.body.jump();
-      if (scrolls && scrolls.reading !== null && world.keepers) {
-        // Out of the way sideways: he would hide the keeper whose scroll he is reading.
-        const { x, z } = world.keepers.feet[scrolls.reading];
+      const before = scrolls?.giving ? scrolls.annette.position : world.keepers?.feet[scrolls?.reading ?? -1];
+      if (before) {
+        // Out of the way sideways: he would hide the keeper whose scroll he is reading, or Annette as she writes.
+        const { x, z } = before;
         if (curr.z > z && Math.abs(curr.x - x) < ASIDE) dir.x = curr.x < x ? -0.35 : 0.35;
       }
       player.body.move(dir.x, dir.z, dt);
       physics.step(dt);
       copyVec(player.body.position, curr);
       if (Math.hypot(dir.x, dir.z) > 0.1) facingYaw = Math.atan2(dir.x, dir.z);
-      else if (showing === 'talk' || showing === 'book') {
+      else if (showing === 'talk' || showing === 'book' || showing === 'giving') {
         const to = showing === 'book' ? bookAt : annetteAt;
         facingYaw = Math.atan2(to.x - curr.x, to.z - curr.z);
       }
@@ -595,11 +657,13 @@ async function play(place: Place, shared: Shared): Promise<Place> {
       const along = stickStep(s.moveX);
       if (along) turnChoice(along);
       if (s.action) choose();
-    } else if (reading) stepBook(s.moveX, s.action, dt);
+    } else if (chapter === 'touring') stepTour(dt, s.action);
+    else if (reading) stepBook(s.moveX, s.action, dt);
     hunt?.step(dt, curr);
     if (scrolls && trip?.phase === 'hunting') scrolls.step(dt, curr);
     setUsable();
     watchScroll();
+    watchFall();
     if (chapter === 'telling') script?.step(dt);
     if (chapter === 'lake' && trip) {
       if (s.action && free && rules.focus === null && rules.carried === null) trip.again();
@@ -612,7 +676,7 @@ async function play(place: Place, shared: Shared): Promise<Place> {
     if (s.cameraReset) rig.resetView();
   }
 
-  /** The camera goes to an open scroll, and away again when it is rolled up. */
+  /** The camera goes to the scroll he reads, and to Annette as she writes. */
   function watchScroll(): void {
     const at = scrolls?.reading ?? null;
     if (at !== null && world.keepers) {
@@ -620,7 +684,23 @@ async function play(place: Place, shared: Shared): Promise<Place> {
       const { x, y, z } = world.keepers.feet[at];
       showing = 'scroll';
       rig.startCloseUp(SCROLL_VIEW, { subject: scrollAt.set(x, y, z) });
-    } else if (showing === 'scroll') {
+    } else if (scrolls?.giving) {
+      if (showing === 'giving') return;
+      showing = 'giving';
+      rig.startCloseUp(TALK, { subject: annetteAt });
+    } else if (showing === 'scroll' || showing === 'giving') {
+      showing = null;
+      rig.endCloseUp();
+    }
+  }
+
+  /** Close to him while he is in the water; away with him as he is whisked off. */
+  function watchFall(): void {
+    const wet = trip?.fall?.flailing === true && trip.fall.size === 1;
+    if (wet && showing !== 'fall') {
+      showing = 'fall';
+      rig.startCloseUp(FALL_VIEW);
+    } else if (!wet && showing === 'fall') {
       showing = null;
       rig.endCloseUp();
     }
@@ -628,12 +708,12 @@ async function play(place: Place, shared: Shared): Promise<Place> {
 
   /** Tips the camera up to the view while he is at a lookout. A letter always comes first. */
   function visitLookouts(frameDt: number): void {
-    const here = lookouts.update(curr.x, curr.z, frameDt, chapter === 'gate' || trip?.holding === true || book !== null || showing === 'scroll' || (showing !== null && showing !== 'lookout' && rig.inCloseUp));
+    const here = lookouts.update(curr.x, curr.z, frameDt, chapter === 'gate' || chapter === 'touring' || trip?.holding === true || book !== null || scrolls?.holding === true || (showing !== null && showing !== 'lookout' && rig.inCloseUp));
     if (here === lookout) return;
     lookout = here;
     if (here) {
       if (here.lookUp) player.view.glanceUp();
-      rig.startCloseUp(here.shot);
+      rig.startCloseUp((shared.trip.free && here.later) || here.shot, { anySide: true });
       showing = 'lookout';
     } else if (showing === 'lookout') rig.endCloseUp();
   }
@@ -650,8 +730,11 @@ async function play(place: Place, shared: Shared): Promise<Place> {
     if (!host || !world.annette) return;
     const { view, bubble } = world.annette;
     const { position } = host.annette;
-    view.setPose(position, position, 1);
-    view.setFacing(host.yaw);
+    const guest = stage?.guest && plan.crossing ? plan.crossing.dance : null;
+    const stand = guest ? { x: guest.annette[0], y: guest.y, z: guest.annette[1] } : position;
+    view.setPose(stand, stand, 1);
+    view.setFacing(guest ? 0 : host.yaw);
+    view.setDancing(guest ? stage?.beat ?? null : null);
     view.setMoving(hunt?.walking ?? false);
     view.update(frameDt);
     annetteAt.copy(view.root.position);
@@ -663,8 +746,8 @@ async function play(place: Place, shared: Shared): Promise<Place> {
     bubble.visible = (chapter === 'hunting' || trip?.phase === 'hunting') && !speaking;
     bubble.position.set(position.x, position.y + BUBBLE_HEIGHT + 0.06 * Math.sin(clock * 2.2), position.z);
     bubble.rotation.y = rig.pose.yaw + Math.PI;
-    // Bigger while he holds a letter: this is where it goes.
-    bubble.scale.setScalar(rules.carried ? 1.35 + 0.12 * Math.sin(clock * 6) : 1);
+    // Bigger while he holds a letter or a scroll: this is where it goes.
+    bubble.scale.setScalar(rules.carried || scrolls?.carrying ? 1.35 + 0.12 * Math.sin(clock * 6) : 1);
   }
 
   const eyeAt = new THREE.Vector3();
@@ -702,13 +785,19 @@ async function play(place: Place, shared: Shared): Promise<Place> {
     if (!choice) visitLookouts(frameDt);
     player.view.setSitting(slide?.riding ?? false, slideSlope);
     player.view.setCarrying(rules.carried !== null);
+    player.view.setTucking((scrolls?.carrying ?? null) !== null);
+    // Anybody standing on the island while the band plays has to dance.
+    const onIsland = plan.crossing !== undefined && Math.hypot(curr.x - plan.crossing.dance.player[0], curr.z - plan.crossing.dance.player[1]) < 9;
+    player.view.setDancing(!walking && onIsland ? stage?.beat ?? null : null);
+    player.view.setFlailing(trip?.fall?.flailing ?? false);
+    if (!choice) player.view.root.scale.setScalar(trip?.fall?.size ?? 1);
     if (!choice) player.view.update(frameDt);
     for (const b of blocks) b.view.update(frameDt);
     clock += frameDt;
     drawAnnette(frameDt);
     world.gate?.update(frameDt);
-    stage?.update(frameDt);
-    world.keepers?.view.update(frameDt, rig.pose.yaw);
+    stage?.update(frameDt, curr);
+    world.keepers?.view.update(frameDt, player.view.tuckAnchor, annetteAt, stage?.beat ?? null);
     cutaway.update(frameDt);
 
     player.view.carryAnchor.getWorldPosition(carriedAt);
@@ -719,6 +808,11 @@ async function play(place: Place, shared: Shared): Promise<Place> {
     eyeAt.copy(eye);
     lookAt.copy(pose.lookAt);
     cutaway.apply(eyeAt, lookAt);
+    const shake = SHAKE * (stage?.shaking ?? 0);
+    if (shake > 0) {
+      eyeAt.x += shake * Math.sin(clock * 47);
+      eyeAt.y += shake * Math.sin(clock * 39 + 1);
+    }
     // Grass, lamplight and shadows are only made where the camera is looking.
     const seen = cutaway.share > 0.5 ? lookAt : standing;
     world.update(clock, curr, seen);
@@ -800,7 +894,7 @@ async function play(place: Place, shared: Shared): Promise<Place> {
       hunt: host && { wanted: host.wanted, x: host.annette.position.x, z: host.annette.position.z, left: hunt ? live.length : scrolls?.open.length ?? 0, chapter },
       round,
       place,
-      trip: trip && { phase: trip.phase, known: [...shared.trip.known], again: [...shared.trip.again], locks: shared.trip.locks, reading: scrolls?.reading ?? null, keepers: scrolls?.held ?? [], note: notebook.isOpen, free: shared.trip.free, row: trip.crossing?.row ?? null, wanted: trip.crossing?.wanted ?? null, rows: trip.crossing?.words ?? null },
+      trip: trip && { phase: trip.phase, known: [...shared.trip.known], locks: shared.trip.locks, reading: scrolls?.reading ?? null, carrying: scrolls?.carrying ?? null, giving: scrolls?.giving ?? false, falling: trip.fall !== null, keepers: scrolls?.held ?? [], note: notebook.isOpen, free: shared.trip.free, row: trip.crossing?.row ?? null, wanted: trip.crossing?.wanted ?? null, rows: trip.crossing?.words ?? null },
       book: book && {
         page: book.game.page, cursor: book.game.cursor, pending: book.game.pending !== null, stickers: pages.filter((page) => page.sticker).length,
         boxes: [...(book.game.words?.boxes ?? [])], made: [...(book.game.record?.made ?? [])], hint: book.game.words?.hint ?? '',
@@ -824,7 +918,7 @@ async function play(place: Place, shared: Shared): Promise<Place> {
   // She speaks first, and a browser stays silent until something is pressed: choosing a child is that press.
   const choosing = host && !params.has('noui') && (shared.kid === null || place === 'village');
   if (choosing) openChoice();
-  else beginPlay();
+  else arrive(false);
 
   const to = await left;
   loop.stop();
@@ -841,6 +935,7 @@ async function play(place: Place, shared: Shared): Promise<Place> {
     for (const material of [node.material].flat()) material.dispose();
     if (node instanceof THREE.InstancedMesh) node.dispose();
   });
+  stage?.dispose();
   world.daylight.sun.shadow.map?.dispose();
   library.dispose();
   physics.dispose();

@@ -16,14 +16,12 @@ export const LOCKS = lake.locks.length;
 /** What is remembered between visits, until the page is closed. */
 export interface TripProgress {
   told: boolean;
-  /** Stepped on rightly at the first try. */
+  /** Found, and stepped on over the stones. */
   known: string[];
-  /** Stepped wrong: these come first in the next round. */
-  again: string[];
   locks: number;
   free: boolean;
 }
-export const freshTrip = (): TripProgress => ({ told: false, known: [], again: [], locks: 0, free: false });
+export const freshTrip = (): TripProgress => ({ told: false, known: [], locks: 0, free: false });
 
 /** One row of the crossing: three words, one of them called out. */
 export interface WordRow { readonly words: readonly string[]; readonly answer: number }
@@ -36,19 +34,14 @@ export function shuffled<T>(from: readonly T[], random: () => number): T[] {
   return out;
 }
 
-/** The words of the next round: the ones he missed, then new ones in the order they are taught. */
-export function nextRound({ known, again }: TripProgress): string[] {
-  const met = new Set([...known, ...again]);
-  return [...again, ...trickyWords.filter((word) => !met.has(word))].slice(0, ROUND);
+/** The words of the next round, in the order they are taught. */
+export function nextRound({ known }: TripProgress): string[] {
+  return trickyWords.filter((word) => !known.includes(word)).slice(0, ROUND);
 }
 
-/** Marks the page: each word, and whether he stepped on it at once. Gives back the locks that come open. */
-export function mark(progress: TripProgress, results: readonly { word: string; right: boolean }[]): number[] {
-  for (const { word, right } of results) {
-    progress.known = progress.known.filter((other) => other !== word);
-    progress.again = progress.again.filter((other) => other !== word);
-    (right ? progress.known : progress.again).push(word);
-  }
+/** These words have got him over the lake. Gives back the locks that come open. */
+export function mark(progress: TripProgress, words: readonly string[]): number[] {
+  progress.known = [...new Set([...progress.known, ...words])];
   const before = progress.locks;
   progress.locks = Math.max(before, Math.floor((progress.known.length * LOCKS) / trickyWords.length));
   progress.free ||= progress.known.length === trickyWords.length;

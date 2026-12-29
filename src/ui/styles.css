@@ -720,10 +720,6 @@ canvas {
   border-bottom: 0.5vh solid #3f9a78;
 }
 
-.note-word.is-again {
-  border-bottom: 0.5vh solid #ff8a2b;
-}
-
 .has-bars {
   padding: 0 0.16em;
   background: linear-gradient(currentColor, currentColor) 50% 21% / 0.5em 0.12em no-repeat, linear-gradient(currentColor, currentColor) 50% 81% / 0.5em 0.12em no-repeat;
@@ -756,12 +752,6 @@ canvas {
   animation: medal-pop 0.5s ease-out;
 }
 
-.note-box.is-again {
-  border-color: #ff8a2b;
-  color: #e0701a;
-  animation: medal-pop 0.5s ease-out;
-}
-
 .note-dots {
   display: flex;
   justify-content: center;
@@ -789,7 +779,6 @@ canvas {
   .sticker-new svg,
   .note-word.is-written,
   .note-box.is-right,
-  .note-box.is-again,
   .book-line.is-made {
     transition: none;
     animation: none;

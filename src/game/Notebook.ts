@@ -1,7 +1,7 @@
 import { trickyWords, type TripProgress } from './trickyWords';
 
-/** `empty`: still to be found. `written`: found. Then, after the stones, `right` or `again`. */
-export type LineState = 'empty' | 'written' | 'right' | 'again';
+/** `empty`: still to be found. `written`: found. `right`: stepped on over the stones too. */
+export type LineState = 'empty' | 'written' | 'right';
 export interface NoteLine { word: string; state: LineState }
 
 /** The page of tricky words Annette keeps, however it is drawn. */
