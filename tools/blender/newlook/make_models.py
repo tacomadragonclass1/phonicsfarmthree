@@ -737,9 +737,10 @@ BUILDERS = {**{f'block_{x}': lambda x=x: block(x, c.VOWEL if x in 'aeiou' else c
 if __name__ == '__main__':
     import gorge_models  # noqa: E402  (it builds on this file)
     import kid_models  # noqa: E402
+    import lake_models  # noqa: E402
     import people_models  # noqa: E402
     import village_models  # noqa: E402
-    BUILDERS.update({**gorge_models.BUILDERS, **village_models.BUILDERS, **people_models.BUILDERS, **kid_models.BUILDERS})
+    BUILDERS.update({**gorge_models.BUILDERS, **village_models.BUILDERS, **people_models.BUILDERS, **kid_models.BUILDERS, **lake_models.BUILDERS})
     names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     os.makedirs(OUT, exist_ok=True)
     for name in names or BUILDERS:

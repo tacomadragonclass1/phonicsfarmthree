@@ -1,0 +1,51 @@
+{
+  "note": "The lake beyond the moon gate, read by both the game and tools/blender/newlook/lake.py. x is right, z is towards the camera, y is up, metres.",
+  "bounds": { "west": -33, "east": 31, "north": -13, "south": 28 },
+  "water": -0.5,
+  "lake": { "x": 0, "z": -5, "halfWidth": 23, "halfDepth": 20 },
+  "hill": { "x": -28, "z": -6, "height": 4.6, "reach": 14 },
+  "dais": { "x": 0, "z": -11, "radius": 9.5, "top": 1.2 },
+  "giant": { "x": 0, "z": -12.5, "scale": 1.5 },
+  "crossing": { "halfWidth": 3.7, "from": 16.2, "to": 1.3, "y": -0.08, "columns": [-2.55, 0, 2.55], "radius": 1.12 },
+  "rows": [
+    { "z": 13.2, "words": ["he", "the", "me"] },
+    { "z": 10.6, "words": ["and", "said", "are"] },
+    { "z": 8.0, "words": ["of", "to", "a"] },
+    { "z": 5.4, "words": ["was", "is", "see"] },
+    { "z": 2.8, "words": ["I", "you", "do"] }
+  ],
+  "plaques": [
+    { "word": "the", "x": -13.5, "z": 22.6 },
+    { "word": "and", "x": -30.2, "z": -8.4 },
+    { "word": "a", "x": -29.6, "z": 11.4 },
+    { "word": "is", "x": 18.6, "z": 21.8 },
+    { "word": "I", "x": 28, "z": -8.6 }
+  ],
+  "sleeper": [[-17, 7, 0.25], [-13, 2.5, 0.8], [-7, 1.6, 1.15], [-2, 6.4, 1.35], [4, 8.8, 1.45], [10.5, 8.4, 1.4], [15.5, 4.4, 1.25], [14.4, -0.6, 1.0], [10.6, -1.4, 1.5], [8.4, 0.6, 0.9]],
+  "locks": [[-15.4, 8.6], [-9.4, -1.4], [6.4, 12.0], [17.8, 7.4], [12.6, -5.0]],
+  "falls": { "x": 15.2, "z": -26.6, "top": 9.6, "width": 3.4 },
+  "peaks": [
+    { "name": "behind left", "seed": 71, "height": 23, "base": [-9.5, -35, 8.4] },
+    { "name": "behind right", "seed": 72, "height": 27, "base": [6.5, -38, 9] },
+    { "name": "falls rock", "seed": 73, "height": 12, "base": [15, -32.5, 6.4] },
+    { "name": "north-east", "seed": 74, "height": 20, "base": [25, -29, 7] },
+    { "name": "north-west", "seed": 75, "height": 21, "base": [-22, -29, 7.4] },
+    { "name": "west", "seed": 76, "height": 15, "base": [-34, -21, 6.6] },
+    { "name": "east", "seed": 77, "height": 18, "base": [35, -17, 7] },
+    { "name": "east tooth", "seed": 78, "height": 12, "base": [37.5, 2, 5.4] },
+    { "name": "west tooth", "seed": 79, "height": 13, "base": [-40, 6, 5.6] },
+    { "name": "west islet", "seed": 80, "height": 7.6, "base": [-16, -14.5, 2.5] },
+    { "name": "east islet", "seed": 81, "height": 6, "base": [18.4, -12.6, 2.1] },
+    { "name": "little islet", "seed": 82, "height": 3.6, "base": [-17.6, -8.6, 1.3] }
+  ],
+  "paths": [
+    { "width": 2.6, "points": [[0, 23], [0, 15]] },
+    { "width": 1.9, "points": [[0, 20], [-11, 20.6], [-20.6, 15.6], [-26.2, 7], [-28, -5]] },
+    { "width": 1.9, "points": [[0, 20], [11, 20.4], [20.4, 15.4], [26, 6], [26.4, -6]] }
+  ],
+  "clearings": [
+    { "name": "landing", "x": 0, "z": 21, "radius": 2.7 },
+    { "name": "hilltop", "x": -28.4, "z": -6, "radius": 1.9 },
+    { "name": "east shore", "x": 26.6, "z": -6.6, "radius": 1.9 }
+  ]
+}

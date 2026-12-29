@@ -157,14 +157,13 @@ def floor():
     return part
 
 
-def walls():
+def walls(b=gorge.PLAN['bounds'], walkable=gorge.walkable):
     """An unseen fence along the edge of everywhere he can walk, so nobody falls off a cliff or into the river."""
     size = 0.25
-    b = gorge.PLAN['bounds']
     nx, nz = int((b['east'] - b['west'] + 2) / size), int((b['south'] - b['north'] + 2) / size)
     xs = [b['west'] - 1 + size * i for i in range(nx + 1)]
     zs = [b['north'] - 1 + size * j for j in range(nz + 1)]
-    f = [[gorge.walkable(x, z) for z in zs] for x in xs]
+    f = [[walkable(x, z) for z in zs] for x in xs]
     part = Part()
     for i in range(nx):
         for j in range(nz):
@@ -208,7 +207,8 @@ def rock_paint(p, n, seed, shaded=False):
     return fur.blend(stone, bare)
 
 
-def tower_mesh(tower, segments, step, seeds=None, rng=None, detail=1.0):
+def tower_mesh(tower, segments, step, seeds=None, rng=None, detail=1.0, ways=True):
+    """`ways`: leave room for the gorge's own boardwalk, bridge, grotto and slide."""
     part = Part()
     rings = max(6, round((tower.height + 1.5) / step))
     ys = [-1.5 + (tower.height + 1.5) * k / rings for k in range(rings + 1)]
@@ -223,7 +223,7 @@ def tower_mesh(tower, segments, step, seeds=None, rng=None, detail=1.0):
             a = 2 * math.pi * i / segments
             r = tower.radius(a, y)
             whole = r
-            if seeds is not None:
+            if seeds is not None and ways:
                 while r > 0.4 and gorge.carve(cx + r * math.cos(a), cz + r * math.sin(a), y):
                     r -= 0.1
             row.append(at(cx + r * math.cos(a), y, cz + r * math.sin(a)))
@@ -266,9 +266,11 @@ def tower_mesh(tower, segments, step, seeds=None, rng=None, detail=1.0):
             if seeds is None or carved or paints[k][i].sun[2] > 0.2 or mid.z < 0.1 or mid.z > tower.height - 0.4:
                 continue
             clear = min(gorge.along(mid.x, -mid.y, a, b)[0] for a, b in gorge.LEGS)
-            if clear < 1.7 or gorge.along(mid.x, -mid.y, gorge.BRIDGE['from'], gorge.BRIDGE['to'])[0] < 1.6 and mid.z > 8:
+            if not ways:
+                pass
+            elif clear < 1.7 or gorge.along(mid.x, -mid.y, gorge.BRIDGE['from'], gorge.BRIDGE['to'])[0] < 1.6 and mid.z > 8:
                 continue
-            if any((Vector((s[0], -s[1], s[2])) - mid).length < 1.7 for s in gorge.PLAN['slide']):
+            if ways and any((Vector((s[0], -s[1], s[2])) - mid).length < 1.7 for s in gorge.PLAN['slide']):
                 continue
             area = (quad[2] - quad[0]).cross(quad[3] - quad[1]).length / 2
             green = 1 - 0.75 * smooth(0.3, 0.1, n.z)

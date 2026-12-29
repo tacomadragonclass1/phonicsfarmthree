@@ -33,6 +33,7 @@ import { showFpsCounter } from './ui/FpsCounter';
 import { showPadDebug } from './ui/padDebug';
 import { BLOCK_SIZE, blockColliderCentre, buildScene, groundFromSky } from './world/buildScene';
 import { GORGE } from './world/gorgeScene';
+import { LAKE, LAKE_FREE } from './world/lakeScene';
 import { modelsOf, type HidingPlace, type Lookout } from './world/scenePlan';
 import { DayCycle, TIMES } from './world/DayCycle';
 import { KidCarousel } from './world/KidCarousel';
@@ -103,7 +104,8 @@ async function boot(): Promise<void> {
     // `?mute` in the address: a silent game, for testing where sound is unwelcome.
     if (params.has('mute')) audio.silence();
 
-    const plan = params.has('test') ? TEST_SCENE : GORGE;
+    // `?lake`: a look at the land beyond the moon gate; `&free`, once its dragon is out.
+    const plan = params.has('test') ? TEST_SCENE : params.has('lake') ? (params.has('free') ? LAKE_FREE : LAKE) : GORGE;
     const letters = plan.letters.map((at) => at.letter);
     const [, physics] = await Promise.all([
       library.load(modelsOf(plan), (done, total) => hud.showLoading(done, total)),
