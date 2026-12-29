@@ -21,6 +21,9 @@ export interface Daylight {
   setSky(haze: THREE.Color, top: THREE.Color, night: number, time: number): void;
 }
 
+/** The light at one time of day. */
+export interface Hour { night: number; lamps: number; tint: string; haze: string; skyTop: string }
+
 /** The air of a place: what far things fade into, and how thick it is. */
 export interface Atmosphere {
   haze: string;
@@ -31,6 +34,18 @@ export interface Atmosphere {
   skyRise: number;
   /** Mist lying in the low places: strength 0..1, the height it thins from, and over how many metres. */
   lowMist: readonly [number, number, number];
+  /** By day: the sun's colour, how brightly lanterns burn, and how much of the night there is already. Left out: white, and neither. */
+  tint?: string;
+  lamps?: number;
+  night?: number;
+  /** Its own dusk and dawn, where the usual ones would be brighter than its day. */
+  dusk?: Hour;
+  dawn?: Hour;
+  /** Brightens the people by day, so that a coloured light does not swallow them. */
+  people?: number;
+  /** Deepens the hills and the land by day. */
+  hills?: string;
+  land?: string;
 }
 
 export const CLEAR_MORNING: Atmosphere = { haze: '#f7fdf4', skyTop: '#a6eef6', near: 20, far: 64, skyRise: 0.1, lowMist: [0, 0, 1] };

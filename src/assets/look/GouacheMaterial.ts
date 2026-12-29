@@ -16,6 +16,8 @@ export interface GouacheOptions {
   wash?: number;
   /** How much of its daylight colour it keeps at night, 0..1: letters and people must stay readable. */
   keep?: number;
+  /** The paint is multiplied by this by day: hills behind something pale must be deeper than it, people in a coloured light brighter. */
+  deepen?: THREE.ColorRepresentation;
 }
 
 const VERTEX = /* glsl */ `
@@ -67,6 +69,7 @@ uniform float uWash;
 uniform vec3 uTint;
 uniform float uTintAmount;
 uniform float uKeep;
+uniform vec3 uDeepen;
 varying vec3 vLamp;
 varying float vGlow;
 uniform float uLampsOn;
@@ -142,7 +145,7 @@ void main() {
   }
   colour = mix(colour, uTint, uTintAmount * pale);
   colour = mix(colour, vec3(0.20, 0.52, 0.30), uWash);
-  colour *= uSunTint;
+  colour *= uSunTint * mix(uDeepen, vec3(1.0), uNight);
   if (uLampsOn > 0.0) {
     vec3 dark = mix(moonlit(colour), colour * vec3(0.62, 0.70, 0.86), uKeep);
     colour = mix(colour, dark, uNight) + vColor.rgb * vLamp * (1.0 - 0.55 * uKeep) * (0.25 + 0.75 * uNight);
@@ -175,6 +178,7 @@ export class GouacheMaterial extends THREE.ShaderMaterial {
           uWash: { value: options.wash ?? 0 },
           uKeep: { value: options.keep ?? 0 },
           uTint: { value: new THREE.Color(1, 0.82, 0.2) },
+          uDeepen: { value: new THREE.Color(options.deepen ?? '#ffffff') },
           uTintAmount: { value: 0 },
         },
       ]),

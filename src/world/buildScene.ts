@@ -182,7 +182,9 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   };
 
   const ground = library.instantiate(plan.ground);
-  applyGouache(ground, { brush: 0.05 });
+  const person = { ramp: [-0.25, 0.3], rim: 0.75, keep: 0.55, deepen: new THREE.Color().setScalar(air.people ?? 1) } as const;
+  const land = air.land ? { deepen: air.land } : {};
+  applyGouache(ground, { brush: 0.05, ...land });
   drawAt(ground, DRAW.land);
   scene.add(ground);
   const path = meshNamed(ground, 'path');
@@ -197,7 +199,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   }
 
   const tuftModel = library.instantiate('grass');
-  const tuftMaterial = applyGouache(tuftModel);
+  const tuftMaterial = applyGouache(tuftModel, land);
   const house = plan.house;
   const waterLine = plan.water ? meshNamed(library.get(plan.water).scene, 'water').geometry.getAttribute('position').getY(0) : -Infinity;
   const cottages = insideCottages(plan);
@@ -262,10 +264,13 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
 
   for (const id of plan.scenery ?? []) {
     const model = library.instantiate(id);
-    const material = applyGouache(model, id === 'gorgeFar' ? { ramp: [-0.2, 0.5], wash: 0.12 } : { ramp: [-0.1, 0.45] });
+    const material = applyGouache(model, {
+      ...(id === 'gorgeFar' ? { ramp: [-0.2, 0.5], wash: 0.12 } : { ramp: [-0.1, 0.45] }),
+      ...(air.hills && (id === 'gorgeFar' || id === 'lakeRocks') ? { deepen: air.hills } : {}),
+    });
     if (id === 'gorgeRocks' || id === 'lakeRocks') {
       const shrub = meshNamed(library.instantiate('shrub'), 'shrub').geometry;
-      growShrubs(model, shrub, applyGouache(library.instantiate('shrub'), { ramp: [-0.25, 0.6] }));
+      growShrubs(model, shrub, applyGouache(library.instantiate('shrub'), { ramp: [-0.25, 0.6], ...(air.hills ? { deepen: air.hills } : {}) }));
       // The rocks stop the camera; the unseen walls stop Chuck well before he touches them.
       physics.addStatic({ id, shape: { kind: 'trimesh', ...worldTriangles(library.get(id).scene) }, position: { x: 0, y: 0, z: 0 }, layer: Layer.World, blocksCamera: true });
     }
@@ -341,7 +346,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   const start = { x: plan.start.x, y: groundY(plan.start.x, plan.start.z) + 0.02, z: plan.start.z };
   const kids = KIDS.map(({ model: id, carry }) => {
     const model = library.instantiate(id);
-    applyGouache(model, { ramp: [-0.25, 0.3], rim: 0.75, keep: 0.55 });
+    applyGouache(model, person);
     const kid = new CharacterView({ model, clips: library.get(id).clips, carryOffset: [...carry] });
     kid.root.visible = false;
     scene.add(kid.root);
@@ -405,7 +410,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     scene.add(turntable);
     const [home] = plan.annette;
     const model = library.instantiate('annette');
-    applyGouache(model, { ramp: [-0.25, 0.3], rim: 0.75, keep: 0.55 });
+    applyGouache(model, person);
     const her = new CharacterView({ model, clips: library.get('annette').clips });
     scene.add(her.root);
     const bubble = library.instantiate('bubble');

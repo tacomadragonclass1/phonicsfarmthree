@@ -33,7 +33,13 @@ export const LAKE: ScenePlan = {
   scenery: ['lakeRocks', 'gorgeFar', 'lakeStones', 'lakeGiant', 'lakeDock'],
   water: 'lakeWater',
   fireflies: [[-6, 18], [6, 18.6], [-14, 19], [15, 18.6], [-22, 12], [23, 11], [-26, 2], [27, 1], [-28, -8], [25, -8]],
-  air: { haze: '#dff0ea', skyTop: '#a9dde0', near: 34, far: 150, skyRise: 0.42, lowMist: [0.6, 0.4, 5] },
+  // Always evening here, lanterns lit: the giant is pale stone and needs deep hills behind him to stand out.
+  air: {
+    haze: '#a58fbe', skyTop: '#39508f', near: 46, far: 190, skyRise: 0.6, lowMist: [0.3, 0.2, 3.5],
+    tint: '#d3bfe0', lamps: 1, night: 0.1, hills: '#8c94c4', land: '#a4d2cc', people: 1.3,
+    dusk: { night: 0.45, lamps: 1, tint: '#d8b2cc', haze: '#8573a8', skyTop: '#2a3a74' },
+    dawn: { night: 0.2, lamps: 1, tint: '#e8c6d8', haze: '#c79dbd', skyTop: '#5565a6' },
+  },
   mist: [
     { x: 0, y: 2.0, z: -26, width: 34, height: 6, strength: 0.75 },
     { x: -19, y: 2.4, z: -21, width: 17, height: 5.5, strength: 0.6 },

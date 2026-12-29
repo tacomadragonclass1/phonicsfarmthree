@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Atmosphere } from '../assets/look/Daylight';
+import type { Atmosphere, Hour } from '../assets/look/Daylight';
 
 /** What the air and light are like at one moment. */
 export interface SkyLook {
@@ -16,7 +16,7 @@ export interface SkyLook {
 /** Seconds from one morning to the next. */
 export const DAY_LENGTH = 600;
 
-interface Key { at: number; night: number; lamps: number; tint: string; haze: string; skyTop: string }
+interface Key extends Hour { at: number }
 
 const DUSK = { night: 0.12, lamps: 0.75, tint: '#ffd2a8', haze: '#ffdcb8', skyTop: '#93b4dc' };
 const NIGHT = { night: 1, lamps: 1, tint: '#ffffff', haze: '#3d6485', skyTop: '#14264f' };
@@ -33,8 +33,8 @@ export class DayCycle {
   private readonly other = new THREE.Color();
 
   constructor(air: Atmosphere, readonly length: number = DAY_LENGTH) {
-    const day = { night: 0, lamps: 0, tint: '#ffffff', haze: air.haze, skyTop: air.skyTop };
-    this.keys = [{ at: 0, ...day }, { at: 0.46, ...day }, { at: TIMES.dusk, ...DUSK }, { at: 0.63, ...NIGHT }, { at: 0.87, ...NIGHT }, { at: TIMES.dawn, ...DAWN }, { at: 1, ...day }];
+    const day = { night: air.night ?? 0, lamps: air.lamps ?? 0, tint: air.tint ?? '#ffffff', haze: air.haze, skyTop: air.skyTop };
+    this.keys = [{ at: 0, ...day }, { at: 0.46, ...day }, { at: TIMES.dusk, ...(air.dusk ?? DUSK) }, { at: 0.63, ...NIGHT }, { at: 0.87, ...NIGHT }, { at: TIMES.dawn, ...(air.dawn ?? DAWN) }, { at: 1, ...day }];
     this.set(this.phase);
   }
 
