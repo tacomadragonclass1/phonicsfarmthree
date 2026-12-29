@@ -677,12 +677,119 @@ canvas {
   50% { transform: rotate(5deg) scale(1.07); }
 }
 
+/* Annette's notebook of tricky words: blue, so that it is not taken for the child's own book. */
+.word-book.is-notebook {
+  background: #2f6f8f;
+  box-shadow: inset 0 0 0 0.7vh #3f89a8, inset 0 0 0 1vh #ffd052, 0 2vh 5vh rgba(20, 40, 60, 0.45);
+  pointer-events: none;
+}
+
+.is-notebook .book-title {
+  color: #2f6f8f;
+}
+
+.note-lines {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 1vh;
+  margin: 1vh 2vh;
+}
+
+.note-line {
+  display: flex;
+  align-items: flex-end;
+  gap: 3vh;
+}
+
+.note-word {
+  flex: 1;
+  border-bottom: 0.5vh dashed #b9cfd6;
+  font-size: min(9vh, 6.4vw);
+  line-height: 1.05;
+  min-height: 1.05em;
+  text-align: center;
+}
+
+.note-word.is-written {
+  animation: word-written 0.6s ease-out;
+}
+
+.note-word.is-right {
+  border-bottom: 0.5vh solid #3f9a78;
+}
+
+.note-word.is-again {
+  border-bottom: 0.5vh solid #ff8a2b;
+}
+
+.has-bars {
+  padding: 0 0.16em;
+  background: linear-gradient(currentColor, currentColor) 50% 21% / 0.5em 0.12em no-repeat, linear-gradient(currentColor, currentColor) 50% 81% / 0.5em 0.12em no-repeat;
+}
+
+.note-box {
+  flex: none;
+  width: min(9vh, 6vw);
+  height: min(9vh, 6vw);
+  box-sizing: border-box;
+  border: 0.6vh solid #b9cfd6;
+  border-radius: 1.8vh;
+  background: #fffdf6;
+}
+
+.note-box svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.note-box.is-right {
+  border-color: #3f9a78;
+  background: #3f9a78;
+  color: #fff;
+  animation: medal-pop 0.5s ease-out;
+}
+
+.note-box.is-again {
+  border-color: #ff8a2b;
+  color: #e0701a;
+  animation: medal-pop 0.5s ease-out;
+}
+
+.note-dots {
+  display: flex;
+  justify-content: center;
+  gap: 0.7vh;
+  margin-top: 1.4vh;
+}
+
+.note-dot {
+  width: 1.5vh;
+  height: 1.5vh;
+  border-radius: 50%;
+  background: #d8e3e4;
+}
+
+.note-dot.is-known {
+  background: #ffc02e;
+  box-shadow: 0 0 0 0.3vh #ffe39a;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .word-book,
   .book-page,
   .book-button,
   .sticker-spot,
   .sticker-new svg,
+  .note-word.is-written,
+  .note-box.is-right,
+  .note-box.is-again,
   .book-line.is-made {
     transition: none;
     animation: none;

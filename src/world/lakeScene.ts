@@ -3,13 +3,14 @@ import type { Placement, ScenePlan } from './scenePlan';
 
 /**
  * THE LAKE beyond the moon gate, where the tricky words are. `?lake` in the address goes straight there,
- * `?lake&set=3` to its third set of words, `?lake&free` to the end, with the dragon out.
+ * `?lake&set=3` to its third five words, `?lake&free` to the end, with the dragon out.
  * Land, rocks, water, word stones and the giant are lake.json, modelled by tools/blender/newlook/lake_models.py.
  *
- *   south   THE LANDING: Annette by the altar for found words, the way home, and the word stones leading over the water
- *   middle  THE STONE GIANT on his dais, cliffs and a waterfall behind him
- *   west    a hill over the water, level with his hands
- *   east    the copse and a point under the cliffs
+ *   south   THE LANDING: Annette, the way home, and the word stones leading over the water; the koi pond and the stone turtle
+ *   middle  THE STONE GIANT on his lotus, water pouring from his bowl, cliffs and a waterfall behind him
+ *   west    the wishing tree, the pinwheels, and the bell on the hill over the water
+ *   east    the lantern pier, the mushroom ring and the crystal cave under the cliffs
+ * A stone keeper sits at each of the eight.
  */
 const DEG = Math.PI / 180;
 const thing = (model: Placement['model']) => (x: number, z: number, scale = 1, yaw = (x * 47 + z * 31) % 360): Placement =>
@@ -20,6 +21,8 @@ const blossom = thing('blossomTree');
 const bush = thing('lightBush');
 const gold = thing('lightGold');
 const rock = thing('rock');
+/** A special place, with bare ground under it. */
+const spot = (model: Placement['model'], x: number, z: number, yaw: number, clear: number): Placement => ({ id: model, model, x, z, yaw, floor: [clear, clear] });
 const lotus = (x: number, z: number): Placement => ({ ...thing('lotus')(x, z, 1.3), y: lake.water + 0.05 });
 const { giant, dais, crossing } = lake;
 
@@ -27,7 +30,7 @@ export const LAKE: ScenePlan = {
   ground: 'lakeLand',
   ownFloor: true,
   evenGrass: true,
-  scenery: ['lakeRocks', 'gorgeFar', 'lakeStones', 'lakeGiant'],
+  scenery: ['lakeRocks', 'gorgeFar', 'lakeStones', 'lakeGiant', 'lakeDock'],
   water: 'lakeWater',
   fireflies: [[-6, 18], [6, 18.6], [-14, 19], [15, 18.6], [-22, 12], [23, 11], [-26, 2], [27, 1], [-28, -8], [25, -8]],
   air: { haze: '#dff0ea', skyTop: '#a9dde0', near: 34, far: 150, skyRise: 0.42, lowMist: [0.6, 0.4, 5] },
@@ -40,38 +43,35 @@ export const LAKE: ScenePlan = {
     { x: -34, y: 9, z: -36, width: 30, height: 9, strength: 0.55 },
   ],
   placements: [
-    { ...blossom(giant.x + 0.5, giant.z + 0.3, 1.2), y: dais.top - 0.1 + 10.5 * giant.scale },
+    { ...blossom(giant.x + 0.5, giant.z + 0.3, 1.2), y: dais.top - 0.1 + (10.5 + giant.seat) * giant.scale },
     lotus(-6.4, 11.4), lotus(-8.2, 9.8), lotus(8.6, 12.6), lotus(-11, 12), lotus(19.6, 3.4), lotus(-19.4, 3.8), lotus(-18.2, -0.6), lotus(11.4, -8.4), lotus(-11.6, -7.6),
     // The landing and the south shore; low things only, between the camera and the lake.
-    gold(5.0, 17.9, 0.7), rock(12.4, 17.4, 1.2), bush(-9.4, 24.6), gold(8.2, 24.8, 0.8),
-    round(-16.4, 25, 1.05), bamboo(-21, 23, 1), round(-24.8, 20.6, 1.1), blossom(-17.2, 17.0, 0.7), bush(-15.0, 17.8, 0.6),
-    round(15.2, 25.4, 1), blossom(22.6, 22, 1), bamboo(26.4, 20, 1.1), round(27.6, 15.6, 1.1), bush(16.8, 17.0, 0.7), gold(20.8, 20.4, 0.7),
+    gold(5.0, 18.4, 0.7), rock(9.2, 17.0, 0.9), gold(7.4, 24.6, 0.8), bush(-4.6, 26.4, 0.7),
+    spot('koiPond', -10, 25.2, 0, 2.9), spot('stoneTurtle', 14.2, 24.6, 12, 2.4),
+    round(-16.4, 24.6, 1.05), bamboo(-19.4, 26, 1), blossom(-13.6, 17.2, 0.7), bush(-15.6, 23, 0.6),
+    spot('wishingTree', -24.2, 19.8, 14, 1.4),
+    round(20.4, 26, 1), blossom(23.4, 22, 1), bamboo(26.4, 20, 1.1), round(27.6, 15.6, 1.1), bush(16.4, 17.4, 0.7), gold(20.8, 20.4, 0.7),
     // Up the west hill.
-    bamboo(-31, 14.6, 1), round(-31.4, 8, 1), bush(-23.6, 4.2, 0.6), gold(-31, 2.4, 0.8), blossom(-31.8, -3.2, 0.9), bush(-27.4, -11, 0.7),
+    bamboo(-31, 13.4, 1), bush(-23.6, 4.2, 0.6), gold(-31, 1.4, 0.8), blossom(-31.8, -3.2, 0.9),
+    spot('pinwheels', -29.8, 5.6, 8, 1.6), spot('bellHouse', -28.4, -10, 0, 2.7),
     // The east shore.
-    bamboo(29.6, 10.4, 1), round(30, 4.4, 1), bush(28.8, 0.6, 0.8), gold(23.6, 1.2, 0.6), bamboo(29.8, -4.4, 0.9), rock(24.4, -9.4, 1.3), blossom(30.2, -10.4, 0.8),
+    bamboo(29.6, 10.4, 1), spot('mushrooms', 29, 3.8, -8, 1.6), bush(28.8, -0.8, 0.6), gold(23.6, 1.2, 0.6), bamboo(29.8, -4.4, 0.9), rock(23.6, -8.2, 1.1), spot('crystalCave', 27, -11.2, 0, 2.6),
   ],
   distantTrees: [],
   start: { x: 0, z: 21.4, yaw: 180 },
   letters: [],
   tricky: {
-    sets: lake.sets,
-    altar: lake.altar,
-    // Every set goes up the hill or behind it, along the south shore, and out to the east.
-    places: [
-      [{ x: -13.4, z: 23.4 }, { x: -30.2, z: -8.6 }, { x: -29.2, z: 11.6 }, { x: 18.4, z: 23 }, { x: 28, z: -8.6 }],
-      [{ x: -22.6, z: 25.6 }, { x: -25.0, z: 1.2 }, { x: 11, z: 25.8 }, { x: 28.6, z: 7.6 }],
-      [{ x: -6.6, z: 26.4 }, { x: -28.4, z: 17.4 }, { x: -30.4, z: -0.4 }, { x: 24.6, z: 24.6 }, { x: 24.4, z: -3 }],
-      [{ x: -20.4, z: 18.6 }, { x: -25.8, z: -9.4 }, { x: 14.4, z: 18 }, { x: 28.4, z: -2 }],
-      [{ x: -28.4, z: 23.6 }, { x: 24.8, z: 12.2 }, { x: 27.4, z: -11.4 }],
+    keepers: [
+      { x: -10.55, z: 25.2, yaw: 40 }, { x: 10.4, z: 25.4, yaw: 0 }, { x: -24.0, z: 20.5, yaw: 14 }, { x: -29.6, z: 6.4, yaw: 20 },
+      { x: -28.4, z: -9.2, yaw: 0 }, { x: 7.3, z: 12.4, yaw: 20 }, { x: 29, z: 4.4, yaw: -20 }, { x: 27, z: -10.6, yaw: 0 },
     ],
   },
   crossing: {
-    rows: lake.rows, columns: crossing.columns, y: crossing.y, water: lake.water, shore: { x: 0, z: 17 }, locks: lake.locks,
+    rows: lake.rows, columns: crossing.columns, y: crossing.y, water: lake.water, shore: { x: 0, z: 17 }, locks: lake.locks, from: { x: -4.2, y: 1.2, z: 20 },
     shots: {
       stones: { eye: [0, 9.5, 22.5], at: [0, 0, 7] },
       locks: lake.locks.map(([x, z]) => ({ eye: [x * 0.8, 3.2, z + 7.5], at: [x, 1.0, z] })),
-      giant: { eye: [0, 11.5, 7], at: [0, 13, -12.5] },
+      giant: { eye: [0, 11, 24], at: [0, 13.2, -15] },
       dragon: { eye: [2.2, 4.4, 17.5], at: [6.5, 4.2, 0] },
     },
   },

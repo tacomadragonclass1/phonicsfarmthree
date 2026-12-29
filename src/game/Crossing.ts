@@ -9,12 +9,18 @@ export interface CrossingSpots {
 
 export interface Step { row: number; column: number; right: boolean }
 
-/** He is on a stone when this near its middle; past the middle of a row he is on whichever is nearest. */
+/** He is on a stone when this near its middle. */
 const ON = 0.78;
+/** A wrong stone counts once he has been on it this long: going slantwise to the right one he may well cross its neighbour. */
+const STAY = 0.3;
+/** This far beyond the middle of a row he has gone past it, and is taken to have used whichever stone is nearest. */
+const PAST = 0.9;
 
 /** Which stone of the next row he has stepped on. One row at a time; no drawing and no sound. */
 export class Crossing {
   row = 0;
+  private under: number | null = null;
+  private stayed = 0;
 
   constructor(readonly words: readonly WordRow[], private readonly spots: CrossingSpots) {}
 
@@ -34,14 +40,22 @@ export class Crossing {
     return last ? { x: this.spots.columns[last.answer], z: this.spots.rows[this.row - 1] } : null;
   }
 
-  step(at: { x: number; z: number }): Step | null {
+  step(at: { x: number; z: number }, dt: number): Step | null {
     const row = this.words[this.row];
     if (!row) return null;
     const z = this.spots.rows[this.row];
     const gaps = this.spots.columns.map((x) => Math.abs(at.x - x));
     const column = gaps.indexOf(Math.min(...gaps));
-    if (Math.hypot(gaps[column], at.z - z) > ON && at.z > z) return null;
-    const step = { row: this.row, column, right: column === row.answer };
+    const right = column === row.answer;
+    if (at.z > z - PAST) {
+      const on = Math.hypot(gaps[column], at.z - z) <= ON ? column : null;
+      this.stayed = on !== null && on === this.under ? this.stayed + dt : 0;
+      this.under = on;
+      if (on === null || (!right && this.stayed < STAY)) return null;
+    }
+    this.under = null;
+    this.stayed = 0;
+    const step = { row: this.row, column, right };
     if (step.right) this.row += 1;
     return step;
   }

@@ -23,6 +23,9 @@ SCALE = Paint('#45b7a4', '#287a80')
 SCALE_LIGHT = Paint('#8fdcb6', '#4ba28f')
 BELLY = Paint('#ffe6a8', '#d9ac6c')
 FIN = Paint('#ffb04f', '#cf7434')
+GOLD = Paint('#ffd45c', '#cc8d30')
+JADE = Paint('#5fc4a0', '#2f8a78')
+PETAL_STONE = Paint('#f3c9bd', '#b98482')
 SLEEPER = Paint('#1f5d62', '#1f5d62')
 
 
@@ -60,6 +63,8 @@ class Shore:
 def floor():
     """What he walks on: the shore, the stones as one smooth way, and the front of the dais."""
     def lifted(x, z):
+        if lake.on_dock(x, z) < 0.6 and lake.shore(x, z) < 0.9:
+            return lake.PLAN['dock']['y']
         if min(lake.on_dais(x, z), lake.on_crossing(x, z)) < 0.6 and lake.shore(x, z) < 0.4:
             return lake.crossing_height(z)
         return lake.ground(x, z) + 0.09 * smooth(0, 0.3, lake.paths(x, z))
@@ -124,6 +129,27 @@ def sleeper():
     return part
 
 
+def offering():
+    """Water pouring from the bowl in the giant's hands into the shell at his feet."""
+    p, columns, rows = Part(), 8, 16
+    lip = giant_place() @ Vector((0, BOWL_Y - 1.28, 3.08))
+    low, reach = lake.DAIS['top'] + 0.62, 0.95
+    for r in range(rows + 1):
+        v = r / rows
+        z = lip.z - (lip.z - low) * v ** 1.7
+        for i in range(columns + 1):
+            u = i / columns - 0.5
+            foam = smooth(0.7, 1.0, v) + 0.35 * abs(math.sin(i * 2.7))
+            p.add([Vector((u * (1.0 + 0.5 * v), lip.y - reach * v ** 0.7 + 0.5 * u * u, z))], [Vector((0, -1, 0.3))], [Paint(g.mix(g.rgb('#a5ded3'), (1, 1, 1), min(1, foam)), (0, 0, 1))], [])
+    for r in range(rows):
+        for i in range(columns):
+            k = r * (columns + 1) + i
+            p.f.append((k, k + columns + 1, k + columns + 2, k + 1))
+    pool = lip.y - reach
+    p.join(g.lathe([(1.45, 0), (0, 0.02)], 20, [Paint('#c9efe6', (0.7, 0, 0))]), T((0, pool, low - 0.03)))
+    return p
+
+
 def lake_water():
     m = g.reset()
     xs, zs = growing(-29, 29, 0.75, 0), growing(-31, 19, 0.75, 0)
@@ -167,6 +193,7 @@ def lake_water():
             k = r * (columns + 1) + i
             fall.f.append((k, k + columns + 1, k + columns + 2, k + 1))
     g.to_object('falls', fall, m)
+    g.to_object('offering', offering(), m)
     save('lake_water')
 
 
@@ -250,53 +277,12 @@ def word_stone():
 
 
 def tricky_words():
-    """Every tricky word as flat ink, lying face up; the game lays them on stones and plaques."""
+    """Every tricky word as flat ink, lying face up; the game lays them on stones and scrolls."""
     m = g.reset()
     letters = Letters()
     for word in dict.fromkeys(w for part in lake.PLAN['sets'] for w in part):
         g.to_object(f'word_{word}', letters.lay(word, 1.25, 1.5, c.INK, Matrix(), 1.12), m)
     save('tricky_words')
-
-
-def plaque():
-    """A wide carved sign on two feet, a word to go on each side of it, and the moss that hides them until he comes near."""
-    m = g.reset()
-    rng = g.seeded(37)
-
-    def board(w, low, high, cut):
-        return [(-w + cut, low), (w - cut, low), (w - cut, low + cut), (w, low + cut), (w, high - cut), (w - cut, high - cut), (w - cut, high),
-                (-w + cut, high), (-w + cut, high - cut), (-w, high - cut), (-w, low + cut), (-w + cut, low + cut)]
-
-    p = mm.prism(board(0.68, 0.16, 1.02, 0.09), -0.09, 0.09, HEART.blend(c.TIMBER, 0.35), 0.022)
-    p.join(mm.prism(board(0.60, 0.24, 0.94, 0.08), -0.115, 0.115, c.STONE.blend(c.CREAM, 0.45), 0.01))
-    for x in (-0.42, 0.42):
-        p.join(g.box((0.28, 0.34, 0.26), c.LIME, 0.035, taper=0.85), T((x, 0, -0.03)))
-    g.to_object('plaque', p, m)
-    cover = Part()
-    for side in (-1, 1):
-        for i in range(17):
-            x, z = -0.62 + 1.24 * ((i * 0.618) % 1), 0.2 + 0.8 * (i + 0.5) / 17
-            cover.join(g.ball(rng.uniform(0.17, 0.25), c.FUR.blend(c.FUR_LIGHT, 0.9 * rng.random()), 8, 5, (1.15, 0.55, 0.9)), T((x, side * 0.13, z)))
-    for i in range(5):
-        cover.join(g.ball(0.05, c.PETAL if i % 2 else c.BLOSSOM, 6, 4), T((-0.5 + 0.25 * i, -0.30, 0.35 + 0.5 * ((i * 0.618) % 1))))
-    g.to_object('moss', cover, m)
-    save('plaque')
-
-
-def altar(p):
-    """Five places in a row for the found plaques, beside Annette."""
-    k = lake.PLAN['altar']
-    half = k['step'] * 2.5
-    q = T(at(k['x'], lake.ground(k['x'], k['z']) - 0.15, k['z']))
-    p.join(moss(g.box((2 * half + 0.5, 1.15, 0.36), c.LIME, 0.05), 0.5), q)
-    p.join(g.box((2 * half + 0.1, 0.85, k['top'] - 0.21), c.LIME_WARM, 0.04), q @ T((0, 0, 0.36)))
-    for i in range(5):
-        x = (i - 2) * k['step']
-        p.join(g.box((1.1, 0.02, 0.12), HEART.blend(c.TIMBER, 0.35), 0.01), q @ T((x, -0.43, 0.46)))
-    for s in (-1, 1):
-        post = q @ T((s * (half + 0.55), 0, 0))
-        p.join(moss(g.box((0.42, 0.42, 1.25), c.LIME, 0.05, taper=0.85), 0.6), post)
-        p.join(lantern(1.1), post @ T((0, 0, 1.62)))
 
 
 def way_home(p):
@@ -318,7 +304,7 @@ def way_home(p):
 
 
 def lake_stones():
-    """What stays put: the giant's dais, the altar for the found words, and the way home."""
+    """What stays put: the giant's dais, and the way home."""
     m = g.reset()
     k, d = lake.CROSS, lake.DAIS
     base, r, top = Part(), d['radius'], d['top']
@@ -330,7 +316,10 @@ def lake_stones():
     for i in range(6):
         z, y = k['to'] - 3.0 * (i + 0.5) / 6, gorge.lerp(k['y'], top, (i + 1) / 6)
         base.join(g.box((3.8, 0.56, y + 1.5), c.STONE.blend(c.LIME, 0.5 * (i % 2)), 0.04), T(at(0, -1.5, z)))
-    # Five bowls of light along the front, one for each set of words.
+    lip = giant_place() @ Vector((0, BOWL_Y - 1.28, 3.08))
+    shell = g.lathe([(0.7, 0), (0.95, 0.12), (1.25, 0.42), (1.62, 0.66), (1.66, 0.74), (1.45, 0.72), (1.2, 0.5)], 20, [c.LIME, c.LIME_WARM, c.LIME, GOLD, GOLD.edge(), c.LIME_DARK])
+    base.join(shell, T((0, lip.y - 0.95, top)))
+    # Four bowls of light along the front.
     for i in range(5):
         a = math.radians(-90 + (i - 2) * 24 + (0 if i == 2 else 5 * (1 if i > 2 else -1)))
         if i == 2:
@@ -339,7 +328,6 @@ def lake_stones():
         base.join(moss(g.lathe([(0.42, 0), (0.34, 0.12), (0.24, 0.6), (0.44, 0.86), (0.5, 0.98), (0.4, 0.98), (0.3, 0.9), (0, 0.9)], 10,
                                [c.LIME, c.LIME_WARM, c.LIME, c.LIME.edge(), c.LIME.edge(), CREASE, CREASE]), 0.4), T(q))
         base.join(g.lathe([(0.26, 0.88), (0.3, 1.05), (0.17, 1.3), (0, 1.6)], 7, [c.GLOW.lamp(), c.GLOW.lamp(), c.LANTERN.lamp()]), T(q))
-    altar(base)
     way_home(base)
     g.to_object('dais', base, m)
     save('lake_stones')
@@ -432,6 +420,111 @@ def hollows(vs, ns, fs, reach=2.2):
     return out
 
 
+BOWL_Y = -3.05
+
+
+def giant_place():
+    where = lake.PLAN['giant']
+    return T(at(where['x'], lake.DAIS['top'] - 0.1, where['z'])) @ Matrix.Scale(where['scale'], 4) @ T((0, 0, where['seat']))
+
+
+def bowl_radius(z):
+    """The bowl in his hands: from its foot at 1.85 to its lip at 3.0."""
+    t = max(0.0, min(1.0, (z - 1.85) / 1.15))
+    return 0.55 + 0.75 * math.sin(t * math.pi / 2) ** 0.8
+
+
+def adorn(part, tree, rng):
+    """A bowl for the water, beads with a heart on them, and vines that have found his shoulders."""
+    steps = [1.85 + 1.15 * i / 6 for i in range(7)]
+    part.join(g.lathe([(bowl_radius(z), z) for z in steps] + [(1.36, 3.02), (1.36, 3.14), (1.2, 3.14), (1.1, 2.95)], 20,
+                      [JADE, JADE.edge(0.12), JADE, JADE.edge(0.12), JADE, JADE, GOLD, GOLD.edge(), GOLD, JADE], smooth=True), T((0, BOWL_Y, 0)))
+    part.join(g.lathe([(1.2, 3.0), (0, 3.02)], 20, [c.WATER_PALE]), T((0, BOWL_Y, 0)))
+    for i in range(25):
+        t = i / 12 - 1
+        hit = tree.ray_cast(Vector((2.15 * t, -8, 6.55 - 2.35 * (1 - t * t))), Vector((0, 1, 0)))[0]
+        if hit is None:
+            continue
+        if i == 12:
+            part.join(heart(0.42, HEART, 0.14), T(hit + Vector((0, -0.12, -0.25))))
+        else:
+            part.join(g.ball(0.17, GOLD if i % 3 == 0 else JADE, 9, 6), T(hit + Vector((0, -0.08, 0))))
+    for i in range(16):
+        s = 1 if i % 2 else -1
+        top = tree.ray_cast(Vector((s * rng.uniform(1.9, 3.7), rng.uniform(-0.9, 0.2), 12)), -UP)[0]
+        if top is None:
+            continue
+        for k in range(rng.randrange(4, 9)):
+            z = top.z + 0.1 - 0.30 * k
+            front = tree.ray_cast(Vector((top.x, -8, z)), Vector((0, 1, 0)))[0]
+            if front is None:
+                break
+            green = c.FUR.blend(c.FUR_LIGHT, rng.random())
+            part.join(g.ball(rng.uniform(0.13, 0.2), green, 6, 4, (1.1, 0.6, 1)), T(front + Vector((rng.uniform(-0.08, 0.08), -0.05, 0))))
+            if rng.random() < 0.22:
+                part.join(g.ball(0.11, c.BLOSSOM_LIGHT, 6, 4), T(front + Vector((0.1, -0.2, 0))))
+
+
+def lotus_petal(wide, tall, out, paint, tip):
+    """One petal standing at the origin and leaning towards -Y, curling back at its tip."""
+    p, nu, nv = Part(), 6, 7
+    def spot(u, v):
+        w = wide * math.sin(math.pi * min(1, 0.22 + 0.78 * v) ** 0.85) if v < 1 else 0.0
+        return Vector((u * w, -out * math.sin(v * 1.9) * 1.05 + 0.34 * wide * u * u * (1 - 0.6 * v), tall * v))
+    for j in range(nv + 1):
+        for i in range(nu + 1):
+            u, v = 2 * i / nu - 1, j / nv
+            a, b = spot(min(1, u + 0.02), v) - spot(max(-1, u - 0.02), v), spot(u, min(1, v + 0.02)) - spot(u, max(0, v - 0.02))
+            n = a.cross(b)
+            n = n.normalized() if n.length > 1e-7 else Vector((0, -1, 0.2)).normalized()
+            if n.y > 0:
+                n = -n
+            p.add([spot(u, v)], [n], [paint.blend(tip, smooth(0.55, 1.0, v)).times(0.82 + 0.2 * v - 0.08 * abs(u))], [])
+    for j in range(nv):
+        for i in range(nu):
+            k = j * (nu + 1) + i
+            p.f.append((k, k + 1, k + nu + 2, k + nu + 1))
+    return p
+
+
+def throne():
+    """The great stone lotus he sits on: two rows of petals round a drum, open in front for the water."""
+    p = Part()
+    drum = g.lathe([(5.7, -1.15), (5.5, -0.7), (5.2, -0.1), (5.35, 0.12), (0, 0.16)], 36, [c.LIME_DARK, c.LIME, c.LIME_WARM, GOLD.blend(BRONZE, 0.4)], squash=0.66)
+    p.join(moss(drum, 0.6), T((0, -0.55, 0)))
+    for row, (count, wide, tall, out, z, grow) in enumerate(((22, 0.95, 1.75, 0.75, -1.1, 1.0), (22, 0.85, 1.15, 0.9, -1.15, 1.09))):
+        for i in range(count):
+            a = 2 * math.pi * (i + 0.5 * row) / count
+            # A way out for the water.
+            if abs(math.cos(a)) < 0.17 and math.sin(a) < 0:
+                continue
+            x, y = 5.45 * grow * math.cos(a), 3.6 * grow * math.sin(a) - 0.55
+            face_ = math.atan2(math.sin(a) / 3.6, math.cos(a) / 5.45)
+            paint = PETAL_STONE if row == 0 else PETAL_STONE.blend(c.CREAM, 0.45)
+            p.join(lotus_petal(wide, tall, out, paint.blend(c.LIME_WARM, 0.25), GOLD), T((x, y, z)) @ rot('Z', math.degrees(face_) + 90))
+    return p
+
+
+def halo():
+    """A wheel of gold behind his head."""
+    p = Part()
+    def ring(r, thick, paint):
+        line = [Vector((r * math.cos(2 * math.pi * i / 48), 0, r * math.sin(2 * math.pi * i / 48))) for i in range(49)]
+        p.join(thread(line, thick, paint, False, 8))
+    p.join(g.lathe([(2.72, -0.05), (2.72, 0.05), (0, 0.05)], 40, [GOLD, GOLD.blend(c.CREAM, 0.5)]), rot('X', 90))
+    ring(2.75, 0.13, GOLD)
+    ring(3.75, 0.17, GOLD)
+    for i in range(24):
+        q = rot('Y', 15 * i)
+        leaf = [(0.0, 2.85), (0.27, 3.12), (0.20, 3.45), (0.0, 3.68), (-0.20, 3.45), (-0.27, 3.12)]
+        p.join(mm.prism(leaf, -0.07, 0.07, JADE if i % 2 else HEART.blend(GOLD, 0.25), 0.03), q)
+        flame = [(-0.32, 3.8), (0.32, 3.8), (0.2, 4.2), (0.0, 4.75 if i % 2 else 4.35), (-0.2, 4.2)]
+        p.join(mm.prism(flame, -0.08, 0.08, GOLD, 0.04), q)
+        if i % 2:
+            p.join(g.ball(0.15, c.GLOW.lamp(), 8, 6), q @ T((0, -0.12, 4.05)))
+    return p
+
+
 def lake_giant():
     """
     A kindly old man of stone, legs crossed, hands cupped, asleep so long that moss and a tree have grown on him.
@@ -444,16 +537,21 @@ def lake_giant():
     robe += [blob((0, 0.6, 2.2), (3.0, 2.3, 2.0)), blob((0, 0.5, 4.3), (2.55, 1.95, 2.6)), blob((0, -0.35, 3.3), (2.2, 1.7, 1.7)), blob((0, 0.45, 6.35), (2.75, 1.45, 1.25))]
     for s in both:
         robe += [limb((s * 1.3, 0.3, 1.35), (s * 4.0, -1.2, 1.15), 1.4, 1.15), limb((s * 2.4, 0.4, 6.4), (s * 3.5, -0.1, 4.1), 1.05, 1.0),
-                 limb((s * 3.5, -0.2, 4.0), (s * 1.9, -2.1, 2.6), 1.0, 0.72), blob((s * 2.7, -1.5, 2.5), (0.95, 0.9, 1.1)),
-                 cord([(s * 1.75, -0.75, 7.05), (s * 1.15, -1.45, 6.1), (s * 0.45, -1.72, 5.2), (0, -1.86, 4.7)] + ([(-1.0, -1.95, 3.9)] if s > 0 else []), 0.17)]
+                 limb((s * 3.5, -0.2, 4.0), (s * 1.9, -2.1, 2.6), 1.0, 0.72), blob((s * 2.7, -1.5, 2.5), (0.95, 0.9, 1.1))]
     robe += [limb((3.9, -1.4, 0.95), (-1.0, -3.0, 0.85), 1.05, 0.8), limb((-3.9, -1.4, 0.95), (1.0, -3.15, 1.0), 1.05, 0.8)]
-    robe.append(cord([(-2.6, -0.8, 3.6), (-1.4, -1.75, 3.45), (0, -2.08, 3.4), (1.4, -1.75, 3.45), (2.6, -0.8, 3.6)], 0.2))
+    trim = []
+    for s in both:
+        trim.append(cord([(s * 1.75, -0.78, 7.08), (s * 1.15, -1.48, 6.1), (s * 0.45, -1.75, 5.2), (0, -1.89, 4.7)] + ([(-1.0, -1.98, 3.9)] if s > 0 else []), 0.17))
+        # The hem over each knee, and folds that follow it.
+        trim.append(cord([(s * 1.5, -3.55, 1.55), (s * 3.0, -2.9, 2.0), (s * 4.5, -1.7, 1.95), (s * 5.1, -0.5, 1.6)], 0.12))
+        robe += [cord([(s * 1.7, -3.1, 1.95), (s * 2.9, -2.35, 2.35), (s * 4.2, -1.2, 2.3)], 0.12),
+                 cord([(s * 0.9, -1.85, 4.4), (s * 1.6, -1.8, 3.7), (s * 2.4, -1.5, 3.4)], 0.12)]
+    trim.append(cord([(-2.6, -0.8, 3.6), (-1.4, -1.75, 3.45), (0, -2.08, 3.4), (1.4, -1.75, 3.45), (2.6, -0.8, 3.6)], 0.2))
     for s in both:
         robe += [cord([(s * 2.9, -0.95, 4.9), (s * 3.5, -1.2, 4.2), (s * 3.0, -1.9, 3.3)], 0.14), cord([(s * 4.6, -0.3, 1.9), (s * 3.9, -1.6, 2.15), (s * 2.9, -2.4, 1.8)], 0.15)]
-        skin += [blob((s * 1.55, -2.75, 1.85), (0.85, 0.5, 0.38), rot('Z', s * -20))]
-        # Cupped hands resting on his feet: the backs of four fingers each, one hand laid over the other, open to the sky.
-        skin.append(blob((s * 1.2, -2.7, 2.35), (0.75, 0.8, 0.62), rot('Y', s * 24)))
-        skin.append(limb((s * 1.55, -2.5, 2.8), (s * 1.15, -3.0, 3.3), 0.25, 0.18))
+        # A hand on each side of the bowl.
+        skin += [limb((s * 2.15, -2.0, 2.75), (s * 1.62, -2.85, 2.5), 0.56, 0.52), blob((s * 1.42, -3.05, 2.35), (0.5, 0.72, 0.5), rot('Z', s * -18))]
+        skin.append(limb((s * 1.5, -2.75, 2.75), (s * 1.12, -3.25, 3.05), 0.22, 0.17))
         skin += [blob((s * 1.72, 0.1, 9.05), (0.28, 0.42, 0.6)), blob((s * 0.8, -1.15, 8.75), (0.6, 0.5, 0.48))]
         # Heavy sleeping lids.
         skin += [blob((s * 0.72, -1.42, 9.33), (0.5, 0.3, 0.32))]
@@ -464,9 +562,9 @@ def lake_giant():
         beard += [limb((s * 0.75, -1.1, 8.1), (s * 0.55, -1.75, 6.3), 0.62, 0.16), limb((s * 1.4, -0.65, 8.6), (s * 1.05, -1.35, 7.0), 0.42, 0.18),
                   limb((s * 0.12, -1.68, 8.5), (s * 1.05, -1.6, 8.1), 0.24, 0.1)]
 
-    vs, ns, fs = blend_solid(robe + skin + beard, 0.085, 5, 17000)
+    vs, ns, fs = blend_solid(robe + skin + beard + trim, 0.08, 4, 15000)
     kinds = []
-    for name, blobs in (('robe', robe), ('skin', skin), ('beard', beard)):
+    for name, blobs in (('robe', robe), ('skin', skin), ('beard', beard), ('trim', trim)):
         part = Part()
         for b in blobs:
             part.join(b)
@@ -477,7 +575,10 @@ def lake_giant():
     for v, n, dark in zip(vs, ns, shut):
         kind = min(kinds, key=lambda k: k[1].find_nearest(v)[3])[0]
         stain = noise.noise(Vector((v.x * 0.9, v.y * 0.9, v.z * 0.35)))
-        base = {'robe': ROBE.blend(c.LIME_WARM, 0.55 * smooth(0, 0.4, stain)), 'skin': STONE_WARM, 'beard': c.LIME.blend(c.CREAM, 0.45)}[kind]
+        base = {'robe': ROBE.blend(c.LIME_WARM, 0.55 * smooth(0, 0.4, stain)), 'skin': STONE_WARM, 'beard': c.LIME.blend(c.CREAM, 0.45), 'trim': GOLD.blend(BRONZE, 0.3)}[kind]
+        if kind == 'trim':
+            paints.append(base.times(1.05 - 0.6 * min(0.7, dark)))
+            continue
         base = base.blend(c.LIME_DARK, 0.45 * smooth(-0.1, -0.45, stain))
         patch = noise.noise(v * 0.55 + Vector((7, 0, 0))) + 0.35 * noise.noise(v * 1.9)
         green = smooth(0.35, 0.8, n.z) * smooth(-0.22, 0.12, patch) * (0.95 if kind == 'robe' else 0.25 if v.z < 9.8 else 1.0)
@@ -497,28 +598,32 @@ def lake_giant():
         awake.join(g.ball(0.19, SCALE, 14, 9, (1, 0.5, 1)), eye @ T((0, -0.12, -0.02)))
         awake.join(g.ball(0.11, c.INK, 12, 8, (1, 0.5, 1)), eye @ T((0, -0.19, -0.02)))
         awake.join(g.ball(0.045, c.WHITE, 6, 5), eye @ T((0.06, -0.25, 0.06)))
-        # The backs of his fingers, one hand laid a little over the other.
+        # Four fingers round the bowl, leaving its front open for the water.
         for k in range(4):
-            z, out = 1.86 + 0.33 * k, 0.17 * k
-            over = 0.14 if s > 0 else 0.0
-            finger = curve([(s * 1.75, -2.75 - out * 0.4, z + 0.16), (s * 1.3, -3.2 - out * 0.6, z + 0.08), (s * 0.7, -3.45 - out * 0.8 - over, z + 0.02), (s * (0.02 + 0.07 * (k % 2)), -3.5 - out * 0.9 - over, z)], 12)
-            face.join(thread(finger, 0.185, STONE_WARM.times(0.90 + 0.035 * k)))
+            z = 2.02 + 0.26 * k
+            r = bowl_radius(z) + 0.10
+            finger = [Vector((s * r * math.cos(math.radians(t)), BOWL_Y - r * math.sin(math.radians(t)), z)) for t in [6 + (54 - 5 * abs(k - 1.5)) * j / 8 for j in range(9)]]
+            face.join(thread(finger, 0.155, STONE_WARM.times(0.92 + 0.03 * k)))
         for i in range(6):
             t = i / 5
             face.join(g.ball(0.26 - 0.07 * abs(t - 0.4), c.FUR.blend(c.FUR_LIGHT, 0.7 * rng.random()), 9, 6, (1.15, 0.85, 0.8)),
                       T((s * (0.32 + 0.95 * t), -1.62 + 0.42 * t * t, 9.86 + 0.18 * math.sin(math.pi * t) - 0.1 * t)))
     mouth = [(0.4 * t, -1.99 + 0.12 * t * t, 8.36 + 0.13 * t * t) for t in (-1, -0.5, 0, 0.5, 1)]
     face.join(thread(curve(mouth, 14), 0.05, CREASE))
+    tree = BVHTree.FromPolygons(vs, fs)
+    adorn(face, tree, rng)
     # A bird's nest in the crook of one arm.
     nest = g.lathe([(0.3, 0), (0.5, 0.12), (0.55, 0.3), (0.42, 0.32), (0.3, 0.16), (0, 0.14)], 11, [c.WOOD_OLD, c.ROPE, c.ROPE.edge(), c.WOOD_OLD, c.WOOD_OLD])
     for x, y in ((0.12, 0.05), (-0.13, 0.08), (0.0, -0.13)):
         nest.join(g.ball(0.13, c.GLASS, 8, 6, (0.85, 0.85, 1.1)), T((x, y, 0.27)))
     face.join(nest, T(BVHTree.FromPolygons(vs, fs).ray_cast(Vector((2.35, 0.35, 12)), -UP)[0] - UP * 0.05))
     where = lake.PLAN['giant']
-    place = T(at(where['x'], lake.DAIS['top'] - 0.1, where['z'])) @ Matrix.Scale(where['scale'], 4)
+    place = giant_place()
     g.to_object('giant', Part().join(body, place), m)
-    for name, part in (('face', face), ('asleep', asleep), ('awake', awake)):
+    for name, part in (('face', face), ('asleep', asleep), ('awake', awake), ('throne', throne())):
         g.to_object(name, Part().join(part, place), m)
+    # Its own origin in its middle, so that it can turn.
+    g.to_object('halo', Part().join(halo(), Matrix.Scale(lake.PLAN['giant']['scale'], 4)), m, None, place @ Vector((0, 1.55, 9.3)))
     save('lake_giant')
 
 
@@ -599,4 +704,4 @@ def lake_dragon():
 
 
 BUILDERS = {'lake_land': lake_land, 'lake_rocks': lake_rocks, 'lake_water': lake_water, 'lake_stones': lake_stones, 'lake_giant': lake_giant, 'lake_dragon': lake_dragon,
-            'word_stone': word_stone, 'tricky_words': tricky_words, 'plaque': plaque, 'lock_post': lock_post}
+            'word_stone': word_stone, 'tricky_words': tricky_words, 'lock_post': lock_post}

@@ -18,12 +18,14 @@ import type { DayCycle } from './DayCycle';
 import { GateDoors } from './GateDoors';
 import { createFireflies } from './Fireflies';
 import { buildRug, EVEN_RUG, RUG_RINGS, scatterTufts } from './GrassRug';
-import { wordKey } from '../game/letterRounds';
-import { wordShapes } from './LakeStage';
+import { ScrollKeepers } from './ScrollKeepers';
+import { enliven, type Living } from './spots';
 import type { HidingPlace, LetterSpot, OpenHouse, ScenePlan } from './scenePlan';
 
 const DEG = Math.PI / 180;
 const BLOCK_HALF = 0.4;
+/** What he bumps into where a stone keeper sits. */
+const KEEPER = { radius: 0.6, height: 1.6 };
 /** Bare ground round a letter, reaching further towards the camera: grass over its foot turned a t into a plus sign. */
 const LETTER_CLEARING = 1.15;
 const LETTER_CLEARING_AHEAD = 0.45;
@@ -39,13 +41,6 @@ export function groundFromSky(physics: PhysicsWorld, x: number, z: number): numb
   return physics.groundHeight(x, z, SKY_HIGH, (id) => id.startsWith('terrain'), 2 * SKY_HIGH) ?? 0;
 }
 export const BLOCK_SIZE = BLOCK_HALF * 2;
-/** A word on a sign: its size beside the same word on a stone, and where on the sign it lies. */
-const SIGN_WORD = 0.68;
-const SIGN_MIDDLE = 0.59;
-const SIGN_FACE = 0.121;
-/** On top of the tallest child's hair. */
-const SIGN_ALOFT = 1.38;
-const MOSS_SECONDS = 0.7;
 
 export interface BuiltScene {
   daylight: Daylight;
@@ -59,12 +54,14 @@ export interface BuiltScene {
   gate: GateDoors | null;
   /** Takes a found letter out of the world. */
   takeAway(id: string): void;
-  /** He has come near a hidden sign: its moss falls away. */
-  uncover(id: string): void;
-  /** Stands a found sign on the shelf beside Annette. */
-  shelve(id: string, slot: number): void;
   /** Sets out these letters, each at the place given for it, and puts all others away. */
   setOut(letters: readonly string[], places: readonly HidingPlace[]): void;
+  /** Takes a tree out of the picture while the camera is in its leaves. */
+  clearView(eye: THREE.Vector3): void;
+  /** The stone keepers of the scrolls, and where each one's foot is. */
+  keepers: { view: ScrollKeepers; feet: readonly Vec3[] } | null;
+  /** Things that answer the button: the bell on the hill. */
+  bells: readonly { position: Vec3; ring: () => void }[];
   /** The foot of the community board. */
   board: Vec3 | null;
   tuftCount: number;
@@ -170,6 +167,19 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   /** The mist banks take this very colour object. */
   const hazeColour = new THREE.Color(air.haze);
   const moving: ((time: number, chuck: Vec3, seen: Vec3) => void)[] = [];
+  const bells: { position: Vec3; ring: () => void }[] = [];
+  /** Trees so big that the camera can end up in their leaves. */
+  const tall: { box: THREE.Box3; model: THREE.Object3D; material: THREE.Material }[] = [];
+  /** Sets something going that moves by itself. */
+  const letLive = (living: Living | null, model: THREE.Object3D): void => {
+    if (!living) return;
+    let last = 0;
+    moving.push((time, chuck) => {
+      living.update(time, Math.min(0.1, Math.max(0, time - last)), chuck);
+      last = time;
+    });
+    if (living.ring) bells.push({ position: { x: model.position.x, y: model.position.y, z: model.position.z }, ring: living.ring });
+  };
 
   const ground = library.instantiate(plan.ground);
   applyGouache(ground, { brush: 0.05 });
@@ -197,7 +207,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     return Math.abs(dx * c - dz * s) < p.floor[0] && Math.abs(dx * s + dz * c) < p.floor[1];
   });
   const covered = (x: number, z: number, y: number): boolean => y < waterLine + 0.12 || inCottage(x, z)
-    || [...plan.letters, ...(plan.laterPlaces ?? []).flat()].some((at) => Math.hypot(x - at.x, z - at.z - LETTER_CLEARING_AHEAD) < LETTER_CLEARING)
+    || [...plan.letters, ...(plan.laterPlaces ?? []).flat(), ...(plan.tricky?.keepers ?? [])].some((at) => Math.hypot(x - at.x, z - at.z - LETTER_CLEARING_AHEAD) < LETTER_CLEARING)
     || (plan.bare?.some((strip) => toStrip(x, z, strip.from, strip.to) < strip.width / 2 + 0.3) ?? false)
     || (house !== undefined && Math.abs(x - house.x) < house.halfWidth + 0.35 && Math.abs(z - house.z) < house.halfDepth + 0.35);
   const tufts = scatterTufts(grass.geometry, covered, plan.evenGrass ? EVEN_RUG : RUG_RINGS);
@@ -224,7 +234,8 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     const model = library.instantiate(place.model);
     // Leaves turn slowly from light to dark so a clump reads as one soft ball; built things turn quickly.
     const leafy = ['tree', 'bush', 'bushYellow', 'lightBush', 'lightGold', 'roundTree', 'blossomTree', 'bamboo'].includes(place.model);
-    applyGouache(model, {}, leafy ? leafPaint : plainPaint);
+    if (place.model === 'wishingTree') tall.push({ box: new THREE.Box3(), model, material: applyGouache(model) });
+    else applyGouache(model, {}, leafy ? leafPaint : plainPaint);
     model.position.set(place.x, place.y ?? groundY(place.x, place.z), place.z);
     model.rotation.y = place.yaw * DEG;
     model.scale.setScalar(place.scale ?? 1);
@@ -239,6 +250,14 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     if (sails) moving.push((time) => { sails.rotation.z = -time * 0.45; });
     const solid = staticFromSpec(place.id, entry.collider, model, Layer.World, entry.blocksCamera);
     if (solid) physics.addStatic(solid);
+    // Some models bring the shape he bumps into and stands on. Named as ground, so that feet are placed on it.
+    const shapes: THREE.Object3D[] = [];
+    model.traverse((node) => { if (node.name.startsWith('solid')) shapes.push(node); });
+    for (const shape of shapes) {
+      physics.addStatic({ id: `terrain-${place.id}`, layer: Layer.World, shape: { kind: 'trimesh', ...worldTriangles(shape) }, position: { x: 0, y: 0, z: 0 } });
+      shape.removeFromParent();
+    }
+    letLive(enliven(place.model, model), model);
   }
 
   for (const id of plan.scenery ?? []) {
@@ -251,6 +270,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
       physics.addStatic({ id, shape: { kind: 'trimesh', ...worldTriangles(library.get(id).scene) }, position: { x: 0, y: 0, z: 0 }, layer: Layer.World, blocksCamera: true });
     }
     material.name = id;
+    letLive(enliven(id, model), model);
     if (id !== 'gorgeWood') drawAt(model, id === 'gorgeFar' ? DRAW.far : DRAW.rocks);
     scene.add(model);
   }
@@ -367,48 +387,13 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     return { state, view: blockView };
   });
 
-  /** The moss on each sign, and how long it has been falling; null while it still hides the word. */
-  const mosses = new Map<string, { moss: THREE.Object3D; fallen: number | null }>();
+  let keepers: BuiltScene['keepers'] = null;
   if (plan.tricky) {
-    const shapes = wordShapes(library);
-    const ink = new GouacheMaterial({ keep: 0.9 });
-    const mossPaint = new GouacheMaterial();
-    for (const word of plan.tricky.sets.flat()) {
-      const model = library.instantiate('plaque');
-      const material = applyGouache(model, { keep: 0.75 });
-      const moss = model.getObjectByName('moss');
-      if (!moss) throw new Error('plaque.glb has no "moss"');
-      applyGouache(moss, {}, mossPaint);
-      for (const side of [1, -1]) {
-        const written = new THREE.Mesh(shapes.get(word), ink);
-        written.scale.setScalar(SIGN_WORD);
-        written.rotation.set(side * Math.PI / 2, side > 0 ? 0 : Math.PI, 0);
-        written.position.set(0, SIGN_MIDDLE, side * SIGN_FACE);
-        model.add(written);
-      }
-      const at = { letter: wordKey(word), x: 0, z: plan.start.z };
-      const state: BlockState = { id: `block-${at.letter}`, letter: at.letter, position: standAt(at), carried: false, pedestalId: null, silentDrops: false };
-      const view = new BlockView({ state, model, material, aloft: SIGN_ALOFT });
-      scene.add(view.root);
-      physics.addStatic({
-        id: state.id, shape: { kind: 'box', halfExtents: [BLOCK_HALF, BLOCK_HALF, BLOCK_HALF] }, position: blockColliderCentre(state.position), layer: Layer.Block,
-      });
-      blocks.push({ state, view });
-      mosses.set(state.id, { moss, fallen: null });
-    }
-    let last = 0;
-    moving.push((time) => {
-      const dt = Math.min(0.1, time - last);
-      last = time;
-      for (const cover of mosses.values()) {
-        if (cover.fallen === null || cover.fallen >= 1) continue;
-        cover.fallen = Math.min(1, cover.fallen + dt / MOSS_SECONDS);
-        const t = cover.fallen;
-        cover.moss.position.y = -0.5 * t * t;
-        cover.moss.scale.set(1 + 0.35 * t, Math.max(0.001, 1 - t), 1 + 0.9 * t);
-        cover.moss.visible = t < 1;
-      }
-    });
+    const spots = plan.tricky.keepers;
+    const feet = spots.map(({ x, z }) => ({ x, y: groundY(x, z), z }));
+    keepers = { view: new ScrollKeepers({ spots, heights: feet.map((foot) => foot.y), scene, library }), feet };
+    const { radius, height } = KEEPER;
+    feet.forEach((foot, i) => physics.addStatic({ id: `keeper ${i}`, layer: Layer.World, shape: { kind: 'cylinder', radius, height }, position: { ...foot, y: foot.y + height / 2 } }));
   }
 
   let annette: BuiltScene['annette'] = null;
@@ -480,36 +465,11 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
       blockView.root.visible = true;
       physics.setPosition(state.id, blockColliderCentre(state.position));
       physics.setEnabled(state.id, true);
-      const cover = mosses.get(state.id);
-      if (!cover) return;
-      cover.fallen = null;
-      cover.moss.visible = true;
-      cover.moss.position.y = 0;
-      cover.moss.scale.setScalar(1);
     });
-  };
-  const uncover = (id: string): void => {
-    const cover = mosses.get(id);
-    if (cover && cover.fallen === null) cover.fallen = 0;
-  };
-  const shelve = (id: string, slot: number): void => {
-    const sign = blocks.find((b) => b.state.id === id);
-    if (!sign || !plan.tricky) return;
-    const { x, z, step, top } = plan.tricky.altar;
-    sign.state.position = { x: x + (slot - 2) * step, y: groundY(x, z) - 0.15 + top, z };
-    sign.view.setFocused(false);
-    sign.view.attachTo(null);
-    sign.view.celebrate();
-    physics.setEnabled(id, false);
   };
   setStones(plan.letters);
 
   for (const { letter } of later) takeAway(`block-${letter}`);
-  for (const id of mosses.keys()) takeAway(id);
-  if (plan.tricky) {
-    const { x, z, step } = plan.tricky.altar;
-    physics.addStatic({ id: 'altar', layer: Layer.World, shape: { kind: 'box', halfExtents: [step * 2.5 + 0.8, 0.8, 0.6] }, position: { x, y: groundY(x, z) + 0.6, z } });
-  }
   if (plan.home) for (const side of [-1, 1]) physics.addStatic({
     id: `home ${side}`, layer: Layer.World, shape: { kind: 'box', halfExtents: [0.4, 1.4, 0.4] }, position: { x: plan.home.x + side * 1.55, y: groundY(plan.home.x, plan.home.z) + 1.4, z: plan.home.z },
   });
@@ -520,7 +480,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   if (flies) scene.add(flies.points);
 
   return {
-    annette, board, gate, takeAway, setOut, uncover, shelve,
+    annette, board, gate, keepers, bells, takeAway, setOut,
     setSky: (cycle, time, chuckAt) => {
       const { look } = cycle;
       NIGHT.uNight.value = look.night;
@@ -533,6 +493,13 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
       flies?.update(time, look.night);
     },
     daylight, player: { body: physics.createCharacter(start), view: kids[0] }, kids, turntable, blocks, tuftCount: tufts.length,
+    clearView: (eye) => {
+      for (const { box, model, material } of tall) {
+        if (box.isEmpty()) box.setFromObject(model).expandByScalar(0.8);
+        // Only out of the picture: its shadow stays where it is.
+        material.colorWrite = material.depthWrite = !box.containsPoint(eye);
+      }
+    },
     update: (time, chuckAt, seen) => { for (const move of moving) move(time, chuckAt, seen); },
   };
 }

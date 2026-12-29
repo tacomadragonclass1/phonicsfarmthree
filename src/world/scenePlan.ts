@@ -60,17 +60,17 @@ export interface CrossingPlan {
   water: number;
   /** Where he waits ashore; past this he has left the stones. */
   shore: { x: number; z: number };
+  /** Where the scrolls fly from: Annette's hands. */
+  from: { x: number; y: number; z: number };
   locks: readonly (readonly number[])[];
   shots: { stones: CutawayShot; locks: readonly CutawayShot[]; giant: CutawayShot; dragon: CutawayShot };
 }
 
-/** Words on carried signs, set by set, and the shelf the found ones stand on. */
-export interface TrickyPlan {
-  sets: readonly (readonly string[])[];
-  /** Where each set hides: as many places as it has words, none used twice. */
-  places: readonly (readonly HidingPlace[])[];
-  altar: { x: number; z: number; step: number; top: number };
-}
+/** Where a little stone keeper sits. */
+export interface KeeperSpot { x: number; z: number; yaw: number }
+
+/** The keepers of the tricky words' scrolls. */
+export interface TrickyPlan { keepers: readonly KeeperSpot[] }
 
 /** One playable place, as plain data. */
 export interface ScenePlan {
@@ -127,8 +127,8 @@ export function modelsOf(plan: ScenePlan): ModelId[] {
   for (const round of plan.rounds ?? []) for (const letter of round.letters) ids.add(BLOCK_MODELS[letter]);
   if (plan.letters.some((at) => at.raised)) ids.add('plinth');
   if (plan.annette) ids.add('annette').add('bubble').add('turntable');
-  if (plan.tricky) ids.add('plaque').add('trickyWords');
-  if (plan.crossing) ids.add('wordStone').add('trickyWords').add('lockPost').add('lakeDragon');
+  if (plan.tricky) ids.add('keeper').add('scroll').add('trickyWords');
+  if (plan.crossing) ids.add('wordStone').add('trickyWords').add('lockPost').add('lakeDragon').add('keeper');
   if (plan.board) ids.add('communityBoard');
   if (plan.gate) ids.add('gateDoors');
   if (plan.distantTrees.length) ids.add('tree');

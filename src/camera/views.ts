@@ -23,8 +23,8 @@ export const WALKING_VIEW = {
 /** Chuck with a letter, or two people talking: he fills nearly half the picture's height. */
 export const CLOSE_UP: CloseUpShot = { distance: 3.9, pitch: 24 * DEG, lookHeight: 0.8 };
 
-/** Chuck with a word held over his head: further off, to have both in the picture. */
-export const SIGN_UP: CloseUpShot = { distance: 5.4, pitch: 20 * DEG, lookHeight: 1.25 };
+/** An open scroll, over the keeper it came from. */
+export const SCROLL_VIEW: CloseUpShot = { distance: 5.2, pitch: 10 * DEG, lookHeight: 1.65 };
 
 /** The whole turntable from above its rim, so it reads as a circle, with room below for the play button. */
 export const CHOOSE_VIEW: CloseUpShot = { distance: 6.2, pitch: 24 * DEG, lookHeight: 0.35 };

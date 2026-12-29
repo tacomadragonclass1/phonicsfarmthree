@@ -13,7 +13,6 @@ const FOCUS_SCALE = 1.12;
 const FOCUS_SCALE_RATE = 14;
 /** Drawn smaller in his arms, or it would hide his face from the camera. */
 const CARRIED_SCALE = 0.68;
-const ALOFT_SCALE = 0.95;
 
 /** `pulse` pop and `celebrate` hops. Both start and end at 0, so they never snap. */
 const PULSE_HEIGHT = 0.18;
@@ -27,8 +26,6 @@ export interface BlockViewOptions {
   model: THREE.Object3D;
   /** This block's own material, so lighting it up cannot recolour another. */
   material: GouacheMaterial;
-  /** Metres above his hands it is carried, turned to the player: a word in front of him would be hidden by his head. */
-  aloft?: number;
 }
 
 /**
@@ -56,8 +53,6 @@ export class BlockView implements Updatable, Disposable {
   private readonly material: GouacheMaterial;
 
   private readonly state: BlockState;
-  private readonly aloft: number;
-  private readonly turned = new THREE.Quaternion();
   private parent: THREE.Object3D | null = null;
   private attached = false;
   private focused = false;
@@ -67,7 +62,6 @@ export class BlockView implements Updatable, Disposable {
   constructor(options: BlockViewOptions) {
     this.state = options.state;
     this.material = options.material;
-    this.aloft = options.aloft ?? 0;
 
     this.root.name = 'BlockView';
     this.root.add(this.lift);
@@ -99,7 +93,7 @@ export class BlockView implements Updatable, Disposable {
 
     if (anchor) {
       this.attached = true;
-      this.root.position.set(0, this.aloft, this.aloft ? -anchor.position.z : 0);
+      this.root.position.set(0, 0, 0);
       this.root.rotation.set(0, 0, 0);
       anchor.add(this.root);
       return;
@@ -147,8 +141,7 @@ export class BlockView implements Updatable, Disposable {
     if (this.disposed || dt <= 0) return;
     this.bobber.update(dt);
     // Only the inner group grows, so root stays at the state position.
-    if (this.attached && this.aloft && this.root.parent) this.root.quaternion.copy(this.root.parent.getWorldQuaternion(this.turned)).invert();
-    this.innerScale = damp(this.innerScale, this.attached ? (this.aloft ? ALOFT_SCALE : CARRIED_SCALE) : this.focused ? FOCUS_SCALE : 1, FOCUS_SCALE_RATE, dt);
+    this.innerScale = damp(this.innerScale, this.attached ? CARRIED_SCALE : this.focused ? FOCUS_SCALE : 1, FOCUS_SCALE_RATE, dt);
     this.inner.scale.setScalar(this.innerScale);
     this.material.glow = damp(this.material.glow, this.focused ? FOCUS_GLOW : 0, FOCUS_RATE, dt);
 

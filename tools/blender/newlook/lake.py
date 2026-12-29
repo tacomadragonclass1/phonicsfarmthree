@@ -47,10 +47,16 @@ def on_crossing(x, z):
     return max(abs(x) - CROSS['halfWidth'], z - CROSS['from'], -3 - z)
 
 
+def on_dock(x, z):
+    k = PLAN['dock']
+    way = max(abs(z - k['z']) - k['half'], k['west'] - x, x - k['east'])
+    return min(way, max(abs(z - k['z']) - k['endHalf'], k['west'] - x, x - k['end']))
+
+
 def walkable(x, z):
     b = PLAN['bounds']
     low = max(b['west'] - x, x - b['east'], b['north'] - z, z - b['south'], 0.4 - shore(x, z), 0.5 - outside_rocks(x, z))
-    return min(low, on_dais(x, z), max(on_crossing(x, z), abs(x) - (1.7 if z < CROSS['to'] else 9)))
+    return min(low, on_dais(x, z), on_dock(x, z), max(on_crossing(x, z), abs(x) - (1.7 if z < CROSS['to'] else 9)))
 
 
 def crossing_height(z):
