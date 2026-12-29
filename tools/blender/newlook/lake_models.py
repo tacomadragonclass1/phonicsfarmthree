@@ -218,62 +218,109 @@ def moss(part, amount=0.8):
         c.FUR.blend(c.FUR_LIGHT, 0.6), amount * smooth(0.5, 0.8, n.z) * smooth(-0.15, 0.15, noise.noise(p * 1.3))))
 
 
-def lock_post(rng):
-    """A stone post in the water, its chain going down, its lock a heart."""
-    p = Part()
-    p.join(moss(g.lathe([(0.52, -1.2), (0.46, 0.5), (0.38, 1.55), (0.50, 1.62), (0.50, 1.82), (0.30, 2.0), (0, 2.05)], 9,
-                        [c.LIME_DARK, c.LIME, c.LIME_WARM, c.LIME, c.LIME.edge(), c.LIME.edge()])))
+def lock_post():
+    """A stone post in the water; its heart lock and its chain come away when it opens."""
+    m = g.reset()
+    p = moss(g.lathe([(0.52, -1.2), (0.46, 0.5), (0.38, 1.55), (0.50, 1.62), (0.50, 1.82), (0.30, 2.0), (0, 2.05)], 9,
+                     [c.LIME_DARK, c.LIME, c.LIME_WARM, c.LIME, c.LIME.edge(), c.LIME.edge()]))
     p.join(g.lathe([(0.45, 0.92), (0.5, 0.95), (0.5, 1.08), (0.43, 1.12)], 12, [BRONZE] * 3))
-    p.join(heart(0.36, HEART, 0.1), T((0, -0.58, 0.98)))
-    p.join(g.lathe([(0.0, 0), (0.07, 0), (0.07, 0.03), (0, 0.03)], 8, [CREASE] * 3), T((0, -0.68, 1.03)) @ rot('X', 90))
+    g.to_object('post', p, m)
+    # Its own origin in its middle, so that it can turn and swell.
+    lock = heart(0.46, HEART, 0.12)
+    lock.join(g.lathe([(0.0, 0), (0.08, 0), (0.08, 0.03), (0, 0.03)], 8, [CREASE] * 3), T((0, -0.12, 0.05)) @ rot('X', 90))
+    g.to_object('heart', lock, m, None, (0, -0.62, 1.05))
+    chain = Part()
     a, b = Vector((0.42, -0.2, 1.0)), Vector((1.9, -0.9, -0.62))
     for i in range(9):
         q = a.lerp(b, i / 8) - UP * 0.35 * 4 * (i / 8) * (1 - i / 8)
         link = g.lathe([(0.11, -0.04), (0.19, -0.04), (0.19, 0.04), (0.11, 0.04), (0.11, -0.04)], 8, [BRONZE] * 4, squash=0.65)
-        p.join(link, T(q) @ rot('Z', -25) @ rot('Y', 45) @ rot('X', 90 * (i % 2)))
-    return Part().join(p, rot('Z', rng.uniform(-14, 14)))
+        chain.join(link, T(q) @ rot('Z', -25) @ rot('Y', 45) @ rot('X', 90 * (i % 2)))
+    g.to_object('chain', chain, m)
+    save('lock_post')
+
+
+def word_stone():
+    """One stone of the crossing; its top is at 0."""
+    m = g.reset()
+    r = lake.CROSS['radius']
+    stone = g.lathe([(r * 0.7, -1.3), (r * 1.02, -0.30), (r * 1.04, -0.10), (r * 0.96, -0.02), (r * 0.80, 0.0), (0, 0.0)], 18,
+                    [c.LIME_DARK, c.LIME, c.LIME.edge(), c.LIME_WARM, c.STONE.blend(c.CREAM, 0.35)])
+    g.to_object('word_stone', stone.recolour(lambda p, n, paint: paint.blend(c.FUR, 0.6 * smooth(-0.12, -0.3, p.z))), m)
+    save('word_stone')
+
+
+def tricky_words():
+    """Every tricky word as flat ink, lying face up; the game lays them on stones and plaques."""
+    m = g.reset()
+    letters = Letters()
+    for word in dict.fromkeys(w for part in lake.PLAN['sets'] for w in part):
+        g.to_object(f'word_{word}', letters.lay(word, 1.25, 1.5, c.INK, Matrix(), 1.12), m)
+    save('tricky_words')
+
+
+def plaque():
+    """A wide carved sign on two feet, a word to go on each side of it, and the moss that hides them until he comes near."""
+    m = g.reset()
+    rng = g.seeded(37)
+
+    def board(w, low, high, cut):
+        return [(-w + cut, low), (w - cut, low), (w - cut, low + cut), (w, low + cut), (w, high - cut), (w - cut, high - cut), (w - cut, high),
+                (-w + cut, high), (-w + cut, high - cut), (-w, high - cut), (-w, low + cut), (-w + cut, low + cut)]
+
+    p = mm.prism(board(0.68, 0.16, 1.02, 0.09), -0.09, 0.09, HEART.blend(c.TIMBER, 0.35), 0.022)
+    p.join(mm.prism(board(0.60, 0.24, 0.94, 0.08), -0.115, 0.115, c.STONE.blend(c.CREAM, 0.45), 0.01))
+    for x in (-0.42, 0.42):
+        p.join(g.box((0.28, 0.34, 0.26), c.LIME, 0.035, taper=0.85), T((x, 0, -0.03)))
+    g.to_object('plaque', p, m)
+    cover = Part()
+    for side in (-1, 1):
+        for i in range(17):
+            x, z = -0.62 + 1.24 * ((i * 0.618) % 1), 0.2 + 0.8 * (i + 0.5) / 17
+            cover.join(g.ball(rng.uniform(0.17, 0.25), c.FUR.blend(c.FUR_LIGHT, 0.9 * rng.random()), 8, 5, (1.15, 0.55, 0.9)), T((x, side * 0.13, z)))
+    for i in range(5):
+        cover.join(g.ball(0.05, c.PETAL if i % 2 else c.BLOSSOM, 6, 4), T((-0.5 + 0.25 * i, -0.30, 0.35 + 0.5 * ((i * 0.618) % 1))))
+    g.to_object('moss', cover, m)
+    save('plaque')
+
+
+def altar(p):
+    """Five places in a row for the found plaques, beside Annette."""
+    k = lake.PLAN['altar']
+    half = k['step'] * 2.5
+    q = T(at(k['x'], lake.ground(k['x'], k['z']) - 0.15, k['z']))
+    p.join(moss(g.box((2 * half + 0.5, 1.15, 0.36), c.LIME, 0.05), 0.5), q)
+    p.join(g.box((2 * half + 0.1, 0.85, k['top'] - 0.21), c.LIME_WARM, 0.04), q @ T((0, 0, 0.36)))
+    for i in range(5):
+        x = (i - 2) * k['step']
+        p.join(g.box((1.1, 0.02, 0.12), HEART.blend(c.TIMBER, 0.35), 0.01), q @ T((x, -0.43, 0.46)))
+    for s in (-1, 1):
+        post = q @ T((s * (half + 0.55), 0, 0))
+        p.join(moss(g.box((0.42, 0.42, 1.25), c.LIME, 0.05, taper=0.85), 0.6), post)
+        p.join(lantern(1.1), post @ T((0, 0, 1.62)))
+
+
+def way_home(p):
+    """A round moon door standing free on the shore: the way back to the village."""
+    k = lake.PLAN['home']
+    q = T(at(k['x'], lake.ground(k['x'], k['z']), k['z']))
+    inner, outer, thick = 1.35, 1.75, 0.3
+    ring = Part()
+    n = 26
+    for i in range(n):
+        a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        paint = c.LIME.blend(c.LIME_WARM, 0.7 * (i % 2))
+        ring.join(mm.prism([(inner * math.cos(a), inner * math.sin(a)), (outer * math.cos(a), outer * math.sin(a)),
+                            (outer * math.cos(b), outer * math.sin(b)), (inner * math.cos(b), inner * math.sin(b))], -thick, thick, paint, 0.03))
+    p.join(moss(ring, 0.8), q @ T((0, 0, inner - 0.1)))
+    for s in (-1, 1):
+        p.join(moss(g.box((0.9, 1.0, 0.75), c.LIME, 0.06, taper=0.9), 0.6), q @ T((s * 1.5, 0, -0.15)))
+        p.join(lantern(1.0), q @ T((s * 0.95, -0.36, 2.35)))
 
 
 def lake_stones():
-    """Everything of cut stone: the crossing's words, the hidden plaques, the locks, and the giant's dais."""
+    """What stays put: the giant's dais, the altar for the found words, and the way home."""
     m = g.reset()
-    rng = g.seeded(31)
-    letters = Letters()
     k, d = lake.CROSS, lake.DAIS
-    steps = Part()
-    for row in lake.PLAN['rows']:
-        for x, word in zip(k['columns'], row['words']):
-            q, r = at(x, k['y'], row['z']), k['radius']
-            stone = g.lathe([(r * 0.7, -1.3), (r * 1.02, -0.30), (r * 1.04, -0.10), (r * 0.96, -0.02), (r * 0.80, 0.0), (0, 0.0)], 18,
-                            [c.LIME_DARK, c.LIME, c.LIME.edge(), c.LIME_WARM, c.STONE.blend(c.CREAM, 0.35)])
-            stone.recolour(lambda p, n, paint: paint.blend(c.FUR, 0.6 * smooth(-0.12, -0.3, p.z)))
-            steps.join(stone, T(q) @ rot('Z', rng.uniform(0, 20)))
-            steps.join(letters.lay(word, 1.25, 1.5, c.INK, T(q + UP * 0.012), 1.12))
-    g.to_object('steps', steps, m)
-
-    plaques = Part()
-    for spot in lake.PLAN['plaques']:
-        foot = at(spot['x'], lake.ground(spot['x'], spot['z']) + 0.05, spot['z'])
-        turn = T(foot) @ rot('Z', rng.uniform(-7, 7)) @ rot('X', -9)
-        # Wide, with notched corners, on two feet: an upright rounded one looked like a gravestone.
-        def board(w, low, high, cut):
-            return [(-w + cut, low), (w - cut, low), (w - cut, low + cut), (w, low + cut), (w, high - cut), (w - cut, high - cut), (w - cut, high),
-                    (-w + cut, high), (-w + cut, high - cut), (-w, high - cut), (-w, low + cut), (-w + cut, low + cut)]
-        p = moss(mm.prism(board(0.98, 0.3, 1.52, 0.13), -0.13, 0.13, HEART.blend(c.TIMBER, 0.35), 0.03), 0.5)
-        p.join(mm.prism(board(0.86, 0.42, 1.40, 0.11), -0.165, -0.12, c.STONE.blend(c.CREAM, 0.45), 0.012))
-        for x in (-0.6, 0.6):
-            p.join(moss(g.box((0.42, 0.5, 0.42), c.LIME, 0.05, taper=0.85), 0.7), T((x, 0, -0.08)))
-        p.join(letters.lay(spot['word'], 1.0, 1.3, c.INK, T((0, -0.17, 0.91)) @ rot('X', 90)))
-        for x, z, size in ((-0.86, 0.06, 0.2), (0.88, 0.05, 0.22), (0.84, 1.5, 0.15), (0.62, 1.56, 0.12)):
-            p.join(g.ball(size, c.FUR.blend(c.FUR_LIGHT, rng.random()), 8, 5, (1, 0.9, 0.75)), T((x, -0.06, z)))
-        plaques.join(p, turn)
-    g.to_object('plaques', plaques, m)
-
-    posts = Part()
-    for x, z in lake.PLAN['locks']:
-        posts.join(lock_post(rng), T(at(x, lake.WATER, z)))
-    g.to_object('locks', posts, m)
-
     base, r, top = Part(), d['radius'], d['top']
     base.join(g.lathe([(r + 0.9, -1.6), (r + 0.75, -0.1), (r + 0.55, 0.05), (r + 0.3, 0.05), (r + 0.2, 0.55), (r + 0.32, 0.62), (r + 0.32, 0.78), (r, 0.82),
                        (r - 0.05, top - 0.08), (r - 0.13, top), (0, top)], 40,
@@ -292,6 +339,8 @@ def lake_stones():
         base.join(moss(g.lathe([(0.42, 0), (0.34, 0.12), (0.24, 0.6), (0.44, 0.86), (0.5, 0.98), (0.4, 0.98), (0.3, 0.9), (0, 0.9)], 10,
                                [c.LIME, c.LIME_WARM, c.LIME, c.LIME.edge(), c.LIME.edge(), CREASE, CREASE]), 0.4), T(q))
         base.join(g.lathe([(0.26, 0.88), (0.3, 1.05), (0.17, 1.3), (0, 1.6)], 7, [c.GLOW.lamp(), c.GLOW.lamp(), c.LANTERN.lamp()]), T(q))
+    altar(base)
+    way_home(base)
     g.to_object('dais', base, m)
     save('lake_stones')
 
@@ -439,10 +488,15 @@ def lake_giant():
         paints.append(base.blend(moss_, green).times(1.05 - 0.75 * min(0.7, dark * 1.35)))
     body.add(vs, ns, paints, fs)
     # The eyes are shut in a smile; the mouth another.
-    face = Part()
+    face, asleep, awake = Part(), Part(), Part()
     for s in both:
         lid = [(s * (0.72 + 0.44 * t), -1.68 + 0.16 * t * t + (0.05 if t * s > 0 else 0), 9.17 - 0.13 * (1 - t * t)) for t in (-1, -0.5, 0, 0.5, 1)]
-        face.join(thread(curve(lid, 14), 0.055, CREASE))
+        asleep.join(thread(curve(lid, 14), 0.055, CREASE))
+        eye = T((s * 0.72, -1.60, 9.26))
+        awake.join(g.ball(0.36, c.CREAM, 16, 10, (1.1, 0.45, 0.85)), eye)
+        awake.join(g.ball(0.19, SCALE, 14, 9, (1, 0.5, 1)), eye @ T((0, -0.12, -0.02)))
+        awake.join(g.ball(0.11, c.INK, 12, 8, (1, 0.5, 1)), eye @ T((0, -0.19, -0.02)))
+        awake.join(g.ball(0.045, c.WHITE, 6, 5), eye @ T((0.06, -0.25, 0.06)))
         # The backs of his fingers, one hand laid a little over the other.
         for k in range(4):
             z, out = 1.86 + 0.33 * k, 0.17 * k
@@ -463,7 +517,8 @@ def lake_giant():
     where = lake.PLAN['giant']
     place = T(at(where['x'], lake.DAIS['top'] - 0.1, where['z'])) @ Matrix.Scale(where['scale'], 4)
     g.to_object('giant', Part().join(body, place), m)
-    g.to_object('face', Part().join(face, place), m)
+    for name, part in (('face', face), ('asleep', asleep), ('awake', awake)):
+        g.to_object(name, Part().join(part, place), m)
     save('lake_giant')
 
 
@@ -543,4 +598,5 @@ def lake_dragon():
     save('lake_dragon')
 
 
-BUILDERS = {'lake_land': lake_land, 'lake_rocks': lake_rocks, 'lake_water': lake_water, 'lake_stones': lake_stones, 'lake_giant': lake_giant, 'lake_dragon': lake_dragon}
+BUILDERS = {'lake_land': lake_land, 'lake_rocks': lake_rocks, 'lake_water': lake_water, 'lake_stones': lake_stones, 'lake_giant': lake_giant, 'lake_dragon': lake_dragon,
+            'word_stone': word_stone, 'tricky_words': tricky_words, 'plaque': plaque, 'lock_post': lock_post}

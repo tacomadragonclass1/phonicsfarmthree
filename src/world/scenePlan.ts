@@ -51,6 +51,27 @@ export interface OpenHouse {
   door: readonly [number, number];
 }
 
+/** Stones over the water with words on them, and what they lead to. */
+export interface CrossingPlan {
+  rows: readonly number[];
+  columns: readonly number[];
+  /** Height of a stone's top. */
+  y: number;
+  water: number;
+  /** Where he waits ashore; past this he has left the stones. */
+  shore: { x: number; z: number };
+  locks: readonly (readonly number[])[];
+  shots: { stones: CutawayShot; locks: readonly CutawayShot[]; giant: CutawayShot; dragon: CutawayShot };
+}
+
+/** Words on carried signs, set by set, and the shelf the found ones stand on. */
+export interface TrickyPlan {
+  sets: readonly (readonly string[])[];
+  /** Where each set hides: as many places as it has words, none used twice. */
+  places: readonly (readonly HidingPlace[])[];
+  altar: { x: number; z: number; step: number; top: number };
+}
+
 /** One playable place, as plain data. */
 export interface ScenePlan {
   ground: ModelId;
@@ -89,6 +110,10 @@ export interface ScenePlan {
   annette?: readonly { x: number; z: number }[];
   /** Doors that stay shut until every letter is home. */
   gate?: { x: number; z: number; shot: CutawayShot };
+  tricky?: TrickyPlan;
+  crossing?: CrossingPlan;
+  /** A round door standing open: the way back to the village. */
+  home?: { x: number; z: number };
   /** Points down the slide, x z y, from its top. */
   slide?: readonly (readonly number[])[];
 }
@@ -102,6 +127,8 @@ export function modelsOf(plan: ScenePlan): ModelId[] {
   for (const round of plan.rounds ?? []) for (const letter of round.letters) ids.add(BLOCK_MODELS[letter]);
   if (plan.letters.some((at) => at.raised)) ids.add('plinth');
   if (plan.annette) ids.add('annette').add('bubble').add('turntable');
+  if (plan.tricky) ids.add('plaque').add('trickyWords');
+  if (plan.crossing) ids.add('wordStone').add('trickyWords').add('lockPost').add('lakeDragon');
   if (plan.board) ids.add('communityBoard');
   if (plan.gate) ids.add('gateDoors');
   if (plan.distantTrees.length) ids.add('tree');

@@ -17,10 +17,10 @@ export class GateDoors {
     this.right = root.getObjectByName('doorR');
   }
 
-  /** Shut at once, with nobody looking. */
-  slam(): void {
-    this.open = false;
-    this.swing = 0;
+  /** Already wide open when he comes back. */
+  standOpen(): void {
+    this.open = true;
+    this.swing = SWING;
   }
 
   update(dt: number): void {

@@ -1,4 +1,6 @@
 import { roundWords, wordKey } from '../game/letterRounds';
+import { trickyWords } from '../game/trickyWords';
+
 /**
  * The single typed list of what the game loads. Pure data with no imports so
  * the loader, the tests and the build can all read it without pulling in three.
@@ -285,6 +287,34 @@ export const MODELS = {
     blocksCamera: false,
     castsShadow: true,
   },
+  wordStone: {
+    url: 'assets/models/word_stone.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  trickyWords: {
+    url: 'assets/models/tricky_words.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: false,
+  },
+  plaque: {
+    url: 'assets/models/plaque.glb',
+    clips: [],
+    collider: { kind: 'box', halfExtents: [0.4, 0.4, 0.4], offset: [0, 0.4, 0] },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  lockPost: {
+    url: 'assets/models/lock_post.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
   shrub: {
     url: 'assets/models/shrub.glb',
     clips: [],
@@ -451,14 +481,29 @@ export const BOOK_LINES = {
 } as const;
 /** What she says as a page is closed: every word found, or some left for later. */
 export const ROUND_LINES = { all: 'annette_round_all', later: 'annette_round_later' } as const;
+/** What she says at the lake of tricky words. `step`, `ask` and `oops` come just before the word itself. */
+export const LAKE_LINES = {
+  gate: 'annette_lake_gate',
+  intro: 'annette_lake_intro',
+  story: 'annette_lake_story',
+  ask: ['annette_tricky1', 'annette_tricky2', 'annette_tricky3', 'annette_tricky4'],
+  good: ['annette_lake_good1', 'annette_lake_good2', 'annette_lake_good3'],
+  stones: 'annette_lake_stones',
+  step: ['annette_step1', 'annette_step2', 'annette_step3'],
+  oops: ['annette_lake_oops1', 'annette_lake_oops2'],
+  lock: 'annette_lake_lock',
+  free: 'annette_lake_free',
+} as const;
+export const LAKE_VOICE: readonly string[] = Object.values(LAKE_LINES).flat();
 export const BOOK_VOICE: readonly string[] = [...Object.values(BOOK_LINES).flat(), ...Object.values(ROUND_LINES)];
-const VOICE = [...ANNETTE_ASK, ...ANNETTE_PRAISE, ...BOOK_VOICE, 'wrong_chime'];
+const VOICE = [...ANNETTE_ASK, ...ANNETTE_PRAISE, ...BOOK_VOICE, ...LAKE_VOICE, 'wrong_chime'];
 
 function buildSounds(): Record<string, AudioEntry> {
   const sounds: Record<string, AudioEntry> = {};
   for (const letter of LETTERS) sounds[letter] = { url: `assets/audio/phonemes/${letter}.wav` };
   for (const name of VOICE) sounds[name] = { url: `assets/audio/voice/${name}.wav` };
   for (const word of roundWords) sounds[wordKey(word)] = { url: `assets/audio/words/${word}.mp3` };
+  for (const word of trickyWords) sounds[wordKey(word)] = { url: `assets/audio/tricky/${word.toLowerCase()}.wav` };
   return sounds;
 }
 
