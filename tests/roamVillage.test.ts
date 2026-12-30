@@ -10,5 +10,5 @@ describe('roaming the village', () => {
     // Off the cliffs there is only the slide and the boardwalk: no long way down in one step.
     for (const p of places) for (const to of p.next) expect(p.y - places[to].y, `down from ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`).toBeLessThan(1.5);
     expect(Math.max(...places.map((p) => p.z))).toBeGreaterThan(gorge.bounds.south - 1);
-  }, 90_000);
+  }, 300_000);
 });

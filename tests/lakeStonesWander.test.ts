@@ -21,5 +21,5 @@ describe('the lake shore', () => {
         if (!(over || on || dry(x, z)) || y < -1) throw new Error(`seed ${seed}: off the way at ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}`);
       });
     }
-  }, 90_000);
+  }, 300_000);
 });

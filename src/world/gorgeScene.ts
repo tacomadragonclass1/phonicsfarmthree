@@ -4,7 +4,7 @@ import { hedge } from './hedge';
 import type { Placement, ScenePlan } from './scenePlan';
 
 /**
- * PHONEME VILLAGE in a misty river gorge, among steep limestone towers. The land,
+ * THE VILLAGE in a misty river gorge, among steep limestone towers. The land,
  * towers, water, boardwalk and bridges are gorge.json, modelled by tools/blender/newlook.
  *
  *   south-west  THE VILLAGE: Annette's circle and the houses by the river; Chuck starts here

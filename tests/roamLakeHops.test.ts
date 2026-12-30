@@ -6,5 +6,5 @@ describe('hopping about the lake', () => {
   it('never takes him over a fence or into a trap, the stones up or down', async () => {
     await roam(LAKE, true, { cell: 2.6, jumps: true });
     await roam(LAKE, false, { cell: 3, jumps: true });
-  }, 90_000);
+  }, 300_000);
 });

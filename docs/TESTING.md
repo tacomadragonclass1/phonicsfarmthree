@@ -16,12 +16,12 @@ input and audio, runs without a browser.
 | Carry rules | what can be picked up and when, placing and retrieving, the drop search, line of sight, drop height |
 | Blocks/pedestals | reciprocal references stay consistent; one block per pedestal; letter is one lowercase char |
 | Sequencer | replace-on-play, `letterStarted` order, finished vs cancelled, unknown keys skipped |
-| Bell/word check | all 8 occupancy patterns, word vs non-word, re-check on removal |
-| Find-it round | right/wrong flow, never asks for a missing letter, pause/resume, new board |
-| Annette | whatever hinting behaviour is designed for her |
-| Camera rig | deadzone, lead, yaw clamp ±55°, ease-home delay, pull-in on a blocked cast, minimum distance |
+| The book | making words, turning pages, stickers, the tricky words notebook |
+| Letter and scroll hunts | right/wrong flow, never asks for a missing letter, reminders |
+| The lake | the crossing, falls, locks, lever and finale in order |
+| Roaming | a robot walks and hops everywhere in the real scene: no falls out of the world, no traps. Run after any change to land, colliders or placements |
+| Camera rig | deadzone, lead, ease-home delay, pull-in on a blocked cast, minimum distance |
 | Input | device merge, latched action edge survives a sub-frame tap, tap vs drag vs second finger, focus-loss release, gamepad connect/disconnect |
-| Letters | every letter a–z maps to a texture key; orientation table for the five faces |
 | Manifest | every url exists under `public/` |
 
 Agents write tests with their code. The architect additionally keeps
@@ -39,18 +39,14 @@ Run against `npm run build && npm run preview`, in Chrome. The game exposes
 `window.__pf` (debug builds and `?debug`) with read-only state and a few
 drivers: `teleport`, `press(action)`, `state()`.
 
-Checklist for the vertical slice (extended each stage):
+Checklist:
 
-1. Loads with no console errors; every manifest asset resolves (network tab).
-2. Screenshot at spawn: Chuck prominent, horizon in frame, block letter legible; measure the letter's pixel height.
-3. Walk in four screen directions: Chuck is **drawn** facing his travel (screenshot each).
-4. Walk into the block → carried, phoneme plays (audio context `running`, sequencer event logged).
-5. Action at the pedestal → block snapped upright, letter facing the camera side, phoneme plays.
-6. Action again empty-handed → retrieved. Action in the open → dropped in front, not inside anything.
-7. Walk into the cottage and the tree trunk → stopped; camera does not clip through the cottage when Chuck stands behind it.
-8. Walk up and down the terrain slope → no sinking, camera height follows.
-9. Resize to 1280×800, 1920×1080 and a portrait phone size.
-10. Frame time over a 20 s walk; draw calls and texture memory from `renderer.info`.
+1. Loads with no console errors; every manifest asset resolves.
+2. A village round: hunt, book, sticker, next round.
+3. A lake round: scrolls, stones with one wrong step, the checks, the lever.
+4. Both community boards opened alone, and both ways through between the places.
+5. Resize to 1280×800, 1920×1080 and a portrait phone size.
+6. Frame rate with `?fps`.
 
 Device checks that cannot be automated and are **reported as untested until
 a person does them**: a physical Xbox pad (connect, disconnect mid-walk,

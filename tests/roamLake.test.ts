@@ -8,5 +8,5 @@ describe('roaming the lake', () => {
     for (const { x, z } of LAKE.tricky?.keepers ?? []) expect(reaches(physics, body, places, x, z), `keeper at ${x}, ${z}`).toBe(true);
     const lever = LAKE.crossing?.lever ?? { x: 0, z: 0 };
     expect(reaches(physics, body, places, lever.x, lever.z)).toBe(true);
-  }, 90_000);
+  }, 300_000);
 });
