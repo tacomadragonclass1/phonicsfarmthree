@@ -45,8 +45,8 @@ def growing(low, high, size, outer, growth=1.5):
 
 
 class Valley:
-    xs = growing(-21, 29, 0.55, 10)
-    zs = growing(-29, 27, 0.55, 10)
+    xs = growing(-26, 33, 0.55, 10)
+    zs = growing(-29, 37, 0.55, 10)
     distance = staticmethod(gorge.low_paths)
     height = staticmethod(gorge.ground)
     lip_step = 0.17
@@ -68,7 +68,7 @@ class Valley:
 
     @staticmethod
     def has_lip(p):
-        return abs(p.x) < 28 and -26 < p.y < 21 and Valley.edge(p.x, -p.y) < -0.3 and gorge.crossings(p.x, -p.y) > 0.25
+        return -26 < p.x < 32 and -36 < p.y < 21 and Valley.edge(p.x, -p.y) < -0.3 and gorge.crossings(p.x, -p.y) > 0.25
 
 
 def top_land(tower):
@@ -149,11 +149,11 @@ def floor():
                         lambda x, z: gorge.cap_edge(tower, x, z) < 0.3, lambda x, z: gorge.cap_height(tower, x, z) + 0.08))
     part.join(deck(gorge.WALK['points'], gorge.WALK_HALF + 0.2))
     a, z = gorge.BRIDGE['from'], gorge.BRIDGE['to']
-    part.join(deck([(gorge.lerp(a[0], z[0], t), gorge.lerp(a[1], z[1], t), gorge.bridge_height(t)) for t in [i / 16 for i in range(17)]], 1.0))
+    part.join(deck([(gorge.lerp(a[0], z[0], t), gorge.lerp(a[1], z[1], t), gorge.bridge_height(t)) for t in [i / 16 for i in range(17)]], gorge.BRIDGE['width'] / 2 + 0.25))
     a, z = gorge.FOOT['from'], gorge.FOOT['to']
-    part.join(deck([(gorge.lerp(a[0], z[0], t), gorge.lerp(a[1], z[1], t), gorge.footbridge_height(t)) for t in [i / 16 for i in range(17)]], 1.2))
+    part.join(deck([(gorge.lerp(a[0], z[0], t), gorge.lerp(a[1], z[1], t), gorge.footbridge_height(t)) for t in [i / 16 for i in range(17)]], gorge.FOOT['width'] / 2 + 0.25))
     s = gorge.STONES
-    part.join(deck([(*s['from'], 0.05), (*s['to'], 0.05)], 0.7))
+    part.join(deck([(*s['from'], 0.05), (*s['to'], 0.05)], s['width'] / 2 + 0.2))
     return part
 
 
@@ -485,7 +485,7 @@ def boardwalk(rng):
     pts = gorge.WALK['points'][1:]
     for number, (a, b) in enumerate(gorge.pairs(pts)):
         u, v = at(a[0], a[2], a[1]), at(b[0], b[2], b[1])
-        p.join(planking([u, v], 1.5, rng))
+        p.join(planking([u, v], gorge.WALK['width'], rng))
         run = (v - u).normalized()
         side = run.cross(UP).normalized()
         if side.y > 0 or abs(side.y) < 0.2:
@@ -498,10 +498,10 @@ def boardwalk(rng):
         if not long_leg:
             # Posts at the corner of a landing.
             outer = -1 if (u.x + v.x) / 2 < gorge.MILL.tx else 1
-            spots = [Vector((q.x + outer * 0.62, q.y + dy, q.z)) for q, dy in ((u, -0.5), (v, 0.5))]
+            spots = [Vector((q.x + outer * (gorge.WALK_HALF - 0.13), q.y + dy, q.z)) for q, dy in ((u, -0.5), (v, 0.5))]
         else:
             count = max(2, round((v - u).length / 1.9))
-            spots = [u.lerp(v, (i + 0.5) / count) + side * 0.70 for i in range(count)]
+            spots = [u.lerp(v, (i + 0.5) / count) + side * (gorge.WALK_HALF - 0.05) for i in range(count)]
         tops = []
         for i, q in enumerate(spots):
             lean = Vector((rng.uniform(-0.09, 0.09), rng.uniform(-0.07, 0.07), 0))
@@ -524,9 +524,10 @@ def high_bridge(rng):
     p = Part()
     f, t = gorge.BRIDGE['from'], gorge.BRIDGE['to']
     pts = [at(gorge.lerp(f[0], t[0], u), gorge.bridge_height(u), gorge.lerp(f[1], t[1], u)) for u in [i / 24 for i in range(25)]]
-    p.join(planking(pts, 1.45, rng, 0.36, 0.8))
+    half = gorge.BRIDGE['width'] / 2
+    p.join(planking(pts, 2 * half - 0.05, rng, 0.36, 0.8))
     side = (pts[-1] - pts[0]).cross(UP).normalized()
-    for s in (-0.74, 0.74):
+    for s in (0.01 - half, half - 0.01):
         for u, v in zip(pts, pts[1:]):
             p.join(g.tube(u + side * s - UP * 0.05, v + side * s - UP * 0.05, 0.04, 0.04, c.ROPE, 5))
             p.join(g.tube(u + side * s + UP * 0.80, v + side * s + UP * 0.80, 0.035, 0.035, c.ROPE, 5))
@@ -536,7 +537,7 @@ def high_bridge(rng):
             p.join(g.box((0.24, 0.24, 1.75), c.HONEY, 0.03, taper=0.85), T(q + side * s * 1.12 - UP * 0.5))
             p.join(g.box((0.32, 0.32, 0.1), c.TILE, 0.02, taper=0.6), T(q + side * s * 1.12 + UP * 1.24))
     for i in (6, 12, 18):
-        p.join(lantern(0.8), T(pts[i] - side * 0.80 + UP * 0.48))
+        p.join(lantern(0.8), T(pts[i] - side * (half + 0.05) + UP * 0.48))
     return p
 
 
@@ -583,7 +584,7 @@ def stones(rng):
         q = a.lerp(b, (i + 0.3) / (n + 0.5)) + Vector((0, rng.uniform(-0.12, 0.12), 0))
         r = rng.uniform(0.50, 0.60)
         p.join(g.lathe([(r * 0.8, -1.2), (r * 1.05, -0.2), (r, 0.02), (r * 0.82, 0.07), (0, 0.075)], 9,
-                       [c.LIME_DARK, c.LIME, c.LIME_WARM, c.LIME.edge()]), T(q) @ rot('Z', rng.uniform(0, 90)))
+                       [c.LIME_DARK, c.LIME, c.LIME_WARM, c.LIME.edge()]), T(q) @ Matrix.Diagonal((1.12, 1.5, 1, 1)) @ rot('Z', rng.uniform(0, 90)))
     return p
 
 

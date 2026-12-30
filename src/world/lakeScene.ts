@@ -1,6 +1,7 @@
 import { finaleFlight } from '../game/finale';
 import lake from './lake.json';
 import type { FlightStop } from '../camera/Cutaway';
+import { hedge } from './hedge';
 import type { Placement, ScenePlan } from './scenePlan';
 
 /**
@@ -28,6 +29,7 @@ const spot = (model: Placement['model'], x: number, z: number, yaw: number, clea
 const lotus = (x: number, z: number): Placement => ({ ...thing('lotus')(x, z, 1.3), y: lake.water + 0.05 });
 const { giant, dais, crossing } = lake;
 const GIANT_TREE = 'giant tree';
+const onLand = (x: number, z: number): boolean => lake.peaks.every(({ base: [px, pz, r] }) => Math.hypot(x - px, z - pz) > r);
 
 export const LAKE: ScenePlan = {
   ground: 'lakeLand',
@@ -60,6 +62,7 @@ export const LAKE: ScenePlan = {
     round(-16.4, 24.6, 1.05), bamboo(-19.4, 26, 1), blossom(-13.6, 17.2, 0.7), bush(-15.6, 23, 0.6),
     spot('wishingTree', -24.2, 19.8, 14, 1.4),
     round(20.4, 26, 1), blossom(23.4, 22, 1), bamboo(26.4, 20, 1.1), round(27.6, 15.6, 1.1), bush(16.4, 17.4, 0.7), gold(20.8, 20.4, 0.7),
+    ...hedge(lake.bounds, -8, onLand),
     // Up the west hill.
     bamboo(-31, 13.4, 1), bush(-23.6, 4.2, 0.6), gold(-31, 1.4, 0.8), blossom(-31.8, -3.2, 0.9),
     spot('pinwheels', -29.8, 5.6, 8, 1.6), spot('bellHouse', -28.4, -10, 0, 2.7),

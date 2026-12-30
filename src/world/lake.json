@@ -1,6 +1,6 @@
 {
   "note": "The lake beyond the moon gate, read by both the game and tools/blender/newlook/lake.py. x is right, z is towards the camera, y is up, metres.",
-  "bounds": { "west": -33, "east": 31, "north": -13, "south": 28 },
+  "bounds": { "west": -37, "east": 34.5, "north": -13, "south": 38 },
   "water": -0.5,
   "lake": { "x": 0, "z": -5, "halfWidth": 23, "halfDepth": 20 },
   "hill": { "x": -28, "z": -6, "height": 4.6, "reach": 14 },

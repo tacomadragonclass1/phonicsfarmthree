@@ -20,6 +20,7 @@ import { roundLetters, roundWords, wordKey, type LetterRound } from './game/lett
 import { deal, LetterHunt } from './game/LetterHunt';
 import { freshPages, isComplete, PhonicsBook, STICKERS } from './game/PhonicsBook';
 import { LakeTrip } from './game/LakeTrip';
+import { SafeGround } from './game/SafeGround';
 import { ScrollHunt } from './game/ScrollHunt';
 import { freshTrip, LOCKS, mark, nextRound as nextTrickyWords, ROUND, trickyKeys, trickyWords, type TripProgress } from './game/trickyWords';
 import { Script } from './game/Script';
@@ -61,6 +62,8 @@ const EARSHOT = 5;
 const GATE_HOLD = 3.6;
 /** Metres the camera trembles when the lake shakes. */
 const SHAKE = 0.05;
+/** Under every ground there is, and under the water. */
+const LOWEST = -1.2;
 /** Metres the lever can be reached from beyond the usual. */
 const LEVER_REACH = 1.1;
 /** Seconds for the mist to close over him, a little more than its fade in styles.css. */
@@ -288,7 +291,9 @@ async function play(place: Place, shared: Shared): Promise<Place> {
   const leverAt: Vec3 = { x: 0, y: 0, z: 0 };
   const lever: Activatable[] = plan.crossing ? [{ id: 'lever', position: leverAt, activate: () => trip?.pull() }] : [];
   const setUsable = (): void => {
-    if (plan.crossing) nearSide(plan.crossing.lever, player.body.position, LEVER_REACH, leverAt); usable.splice(0, usable.length, ...fixtures, ...(scrolls?.open ?? []), ...(trip?.leverReady ? lever : [])); };
+    if (plan.crossing) nearSide(plan.crossing.lever, player.body.position, LEVER_REACH, leverAt);
+    usable.splice(0, usable.length, ...fixtures, ...(scrolls?.open ?? []), ...(trip?.leverReady ? lever : []));
+  };
   setUsable();
   const rules: CarryRules = new CarryRules({ world: physics, blocks: live, pedestals: [], activatables: usable });
 
@@ -613,6 +618,8 @@ async function play(place: Place, shared: Shared): Promise<Place> {
   /** Set from the console to see the place from anywhere. */
   let lookFrom: { eye: THREE.Vector3; at: THREE.Vector3 } | null = null;
 
+  const safe = new SafeGround(curr, LOWEST);
+
   function simulate(dt: number): void {
     const s = input.sample();
     // He stands still while a child is chosen, while the camera is away, and in the mist.
@@ -645,6 +652,11 @@ async function play(place: Place, shared: Shared): Promise<Place> {
       }
       player.body.move(dir.x, dir.z, dt);
       physics.step(dt);
+      const back = safe.step(dt, player.body.position, player.body.grounded);
+      if (back) {
+        player.body.teleport({ ...back, y: back.y + 0.1 });
+        copyVec(back, prev);
+      }
       copyVec(player.body.position, curr);
       if (Math.hypot(dir.x, dir.z) > 0.1) facingYaw = Math.atan2(dir.x, dir.z);
       else if (showing === 'talk' || showing === 'book' || showing === 'giving') {

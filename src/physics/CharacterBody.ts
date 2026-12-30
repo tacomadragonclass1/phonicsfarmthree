@@ -25,6 +25,8 @@ export interface CharacterContext {
   readonly controller: RAPIER.KinematicCharacterController;
   /** Groups the character slides against: World, Block and Pedestal. */
   readonly filterGroups: number;
+  /** True if there is a floor right under feet at this height of the body's middle: a wall beside him is none. */
+  onFloor(x: number, y: number, z: number): boolean;
   /** Rebuilds the broad-phase AABBs so scene queries see the character where it now is. */
   refresh(): void;
 }
@@ -80,12 +82,15 @@ export class CharacterBody {
     const delta = { x: this.intent.x * dt, y: this.velocity.y * dt, z: this.intent.z * dt };
     this.ctx.controller.computeColliderMovement(this.ctx.collider, delta, undefined, this.ctx.filterGroups);
     const movement = this.ctx.controller.computedMovement();
-    this.grounded = this.ctx.controller.computedGrounded();
+    const at = this.ctx.body.translation();
+    // The controller calls it ground when he only brushes a wall: he hung there, and hopped up it.
+    this.grounded = delta.y <= 0 && this.ctx.controller.computedGrounded() && this.ctx.onFloor(at.x + movement.x, at.y + movement.y, at.z + movement.z);
 
     // The velocity actually achieved, so a wall stops the walk instead of
     // leaving a wish velocity that would keep pushing.
     this.velocity.x = movement.x / dt;
-    this.velocity.y = movement.y / dt;
+    // Being lifted over a small step is no speed: he would be thrown up from its edge.
+    this.velocity.y = (movement.y > 0 ? Math.min(movement.y, Math.max(0, delta.y)) : movement.y) / dt;
     this.velocity.z = movement.z / dt;
 
     // If the controller allowed much less than asked for on an axis, he hit something:

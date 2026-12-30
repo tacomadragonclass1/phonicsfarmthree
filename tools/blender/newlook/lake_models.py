@@ -32,8 +32,8 @@ SLEEPER = Paint('#1f5d62', '#1f5d62')
 # ------------------------------------------------------------------- land ---
 
 class Shore:
-    xs = growing(-35, 33, 0.6, 9)
-    zs = growing(-25, 30, 0.6, 9)
+    xs = growing(-39, 36, 0.6, 9)
+    zs = growing(-25, 40, 0.6, 9)
     distance = staticmethod(lake.paths)
     height = staticmethod(lake.ground)
     lip_step = 0.18
@@ -57,7 +57,7 @@ class Shore:
 
     @staticmethod
     def has_lip(p):
-        return abs(p.x) < 34 and -30 < p.y < 24 and Shore.edge(p.x, -p.y) < -0.3
+        return abs(p.x) < 38 and -39 < p.y < 24 and Shore.edge(p.x, -p.y) < -0.3
 
 
 def floor():

@@ -55,7 +55,9 @@ def on_dock(x, z):
 
 def walkable(x, z):
     b = PLAN['bounds']
-    low = max(b['west'] - x, x - b['east'], b['north'] - z, z - b['south'], 0.4 - shore(x, z), 0.5 - outside_rocks(x, z))
+    # On the hill no further than the bell house: behind its roof nobody would see him.
+    back = -11.2 if x < -18 else b['north']
+    low = max(b['west'] - x, x - b['east'], back - z, z - b['south'], 0.4 - shore(x, z), 0.5 - outside_rocks(x, z))
     return min(low, on_dais(x, z), on_dock(x, z), max(on_crossing(x, z), abs(x) - (1.7 if z < CROSS['to'] else 9)))
 
 

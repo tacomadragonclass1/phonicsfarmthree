@@ -291,6 +291,22 @@ describe('CharacterBody', () => {
     expect(character.position.y).toBeCloseTo(floor, 1);
   });
 
+  it('does not stand on a wall he leans on: hops beside it are whole, and never climb it', async () => {
+    const world = await createWorld();
+    addBox(world, { id: 'wall', shape: { kind: 'box', halfExtents: [0.5, 10, 10] }, position: { x: 3, y: 0, z: 0 }, layer: Layer.World });
+    const character = world.createCharacter({ x: 1, y: 0.5, z: -8 });
+    expect(settle(world, character)).toBe(true);
+    let peak = 0;
+    for (let i = 0; i < 300; i++) {
+      if (i % 7 === 0) character.jump();
+      character.move(0.8, 0.3, DT);
+      world.step(DT);
+      peak = Math.max(peak, character.position.y);
+    }
+    expect(peak).toBeGreaterThan(0.7);
+    expect(peak).toBeLessThan(1.1);
+  });
+
   it('teleports and zeroes velocity', async () => {
     const world = await createWorld();
     const character = world.createCharacter({ x: 0, y: 1, z: 0 });

@@ -29,6 +29,9 @@ const ALL_LAYERS = Layer.World | Layer.Player | Layer.Block | Layer.Pedestal;
  * his own capsule.
  */
 const SOLID_QUERY = ((ALL_LAYERS << 16) | (Layer.World | Layer.Block | Layer.Pedestal)) >>> 0;
+/** The gap the controller keeps between him and everything. */
+const SKIN = 0.02;
+const FOOT = new RAPIER.Ball(0.18);
 /** `groundHeight` looks this far down. */
 const GROUND_MAX_DROP = 8;
 const NO_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
@@ -138,7 +141,7 @@ export class PhysicsWorld implements WorldQuery, CameraProbe, Disposable {
         .setCollisionGroups(interactionGroups(Layer.Player, ALL_LAYERS)),
       body,
     );
-    const controller = this.world.createCharacterController(0.02);
+    const controller = this.world.createCharacterController(SKIN);
     controller.setUp({ x: 0, y: 1, z: 0 });
     controller.setMaxSlopeClimbAngle((45 * Math.PI) / 180);
     controller.setMinSlopeSlideAngle((50 * Math.PI) / 180);
@@ -151,12 +154,22 @@ export class PhysicsWorld implements WorldQuery, CameraProbe, Disposable {
         collider,
         controller,
         filterGroups: SOLID_QUERY,
+        onFloor: (x, y, z) => this.onFloor(x, y - halfHeight + CAPSULE_RADIUS, z),
         refresh: () => this.refresh(),
       },
       position,
     );
     this.refresh();
     return character;
+  }
+
+  /** A ball thinner than he is, let down from inside his feet: it meets the floor, and never a wall he leans on. */
+  private onFloor(x: number, y: number, z: number): boolean {
+    const hit = this.world.castShape({ x, y, z }, NO_ROTATION, { x: 0, y: -1, z: 0 }, FOOT, 0, 0.4, true, undefined, SOLID_QUERY);
+    if (!hit) return false;
+    // Measured square to the slope, for the round foot of the capsule rides higher on a steep one.
+    const slope = Math.abs(hit.normal1.y);
+    return slope > 0.6 && hit.time_of_impact * slope < CAPSULE_RADIUS - FOOT.radius + SKIN + 0.04;
   }
 
   step(dt: number): void {

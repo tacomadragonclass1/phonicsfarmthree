@@ -116,6 +116,9 @@ function growShrubs(root: THREE.Object3D, shrub: THREE.BufferGeometry, material:
   }
 }
 
+/** The doorway is this much wider than it looks, each side: he need not aim. */
+const DOOR_EASE = 0.14;
+
 /** Four walls with a gap for the door. */
 function wallHouse(physics: PhysicsWorld, house: OpenHouse): void {
   const { x, y, z, halfWidth: w, halfDepth: d, door } = house;
@@ -130,8 +133,8 @@ function wallHouse(physics: PhysicsWorld, house: OpenHouse): void {
   wall('back', -w, w, -d - 0.1, -d + 0.1);
   wall('left', -w - 0.1, -w + 0.1, -d, d);
   wall('right', w - 0.1, w + 0.1, -d, d);
-  wall('front-left', -w, door[0], d - 0.1, d + 0.1);
-  wall('front-right', door[1], w, d - 0.1, d + 0.1);
+  wall('front-left', -w, door[0] - DOOR_EASE, d - 0.1, d + 0.1);
+  wall('front-right', door[1] + DOOR_EASE, w, d - 0.1, d + 0.1);
   wall('bed', 1.24, w, -d, -0.05);
   wall('table', -w, -1.3, -d, -0.75);
 }

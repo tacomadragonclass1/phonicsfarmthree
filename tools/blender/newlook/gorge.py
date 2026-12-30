@@ -109,7 +109,7 @@ def far_peaks():
             if abs(x - 1) < 5 and r < 2:
                 continue
             out.append({'name': f'far {r}.{i}', 'seed': 100 + r * 20 + i, 'height': tall * (0.55 + 0.5 * v), 'base': [x, z + (v - 0.5) * 8, wide * (0.62 + 0.45 * u)]})
-    for i, (x, z, h, r) in enumerate([(-44, -24, 24, 9), (-42, 0, 17, 8), (-46, 22, 20, 9), (48, -22, 26, 9.5), (47, 26, 18, 8),
+    for i, (x, z, h, r) in enumerate([(-50, -24, 25, 9.5), (-56, 0, 20, 9), (-60, 24, 24, 10), (52, -22, 27, 10), (59, 28, 22, 9.5),
                                       (-30, 62, 20, 10), (4, 74, 24, 10), (36, 58, 17, 9), (-52, 46, 22, 10), (58, 40, 22, 10)]):
         out.append({'name': f'side {i}', 'seed': 200 + i, 'height': h, 'base': [x, z, r]})
     return [Tower(t, False) for t in out]
@@ -141,6 +141,10 @@ def leg_ways(x, z):
         yield d - WALK_HALF, lerp(a[2], b[2], t)
 
 
+# Behind this the valley lies hidden under the cliffs and the rope bridge: he could only fall into it.
+VALLEY_NORTH = -8.2
+
+
 def bounds(x, z):
     b = PLAN['bounds']
     return max(b['west'] - x, x - b['east'], b['north'] - z, z - b['south'])
@@ -148,7 +152,7 @@ def bounds(x, z):
 
 def low(x, z):
     """The valley floor: negative where he can walk."""
-    d = max(bounds(x, z), 0.35 - shore(x, z))
+    d = max(bounds(x, z), VALLEY_NORTH - z, 0.35 - shore(x, z))
     for tower in TOWERS + PEAKS:
         if abs(x - tower.bx) < tower.br + 3 and abs(z - tower.bz) < tower.br + 3:
             d = max(d, 0.4 - tower.outside(x, z))

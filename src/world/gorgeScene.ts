@@ -1,5 +1,6 @@
 import { LETTER_ROUNDS } from '../game/letterRounds';
 import gorge from './gorge.json';
+import { hedge } from './hedge';
 import type { Placement, ScenePlan } from './scenePlan';
 
 /**
@@ -27,6 +28,8 @@ const house = (model: Placement['model'], x: number, z: number, yaw: number): Pl
 const lotus = (x: number, z: number): Placement => ({ ...thing('lotus')(x, z, 1.15), y: gorge.water + 0.02 });
 
 const top = gorge.towers[1].height;
+/** Not in the river where it leaves the valley, nor in the rocks. */
+const onLand = (x: number, z: number): boolean => !(z > 20 && x > 2 && x < 23) && gorge.peaks.every(({ base: [px, pz, r] }) => Math.hypot(x - px, z - pz) > r);
 
 export const GORGE: ScenePlan = {
   ground: 'gorgeLand',
@@ -64,7 +67,8 @@ export const GORGE: ScenePlan = {
     bamboo(6.6, -2.2, 0.8), bush(8, 1.6, 0.8), rock(7.2, 3.4),
     // The island, and the tops.
     blossom(6.9, 18.3, 0.62), bush(7.8, 20.3, 0.45),
-    blossom(6.9, -15.4, 0.8), gold(14.4, -12.2, 0.6), bush(-9, -14, 0.7), gold(-15.8, -11.6, 0.65), round(-9.6, -15, 0.6),
+    blossom(6.9, -15.4, 0.8), gold(14.4, -12.2, 0.6), bush(-9, -14, 0.7), gold(-16.8, -11.4, 0.65), round(-9.6, -15, 0.6),
+    ...hedge(gorge.bounds, 1, onLand),
     { id: 'windmill', model: 'windmill', x: gorge.windmill.x, z: gorge.windmill.z, yaw: 10 },
   ],
   distantTrees: [],
