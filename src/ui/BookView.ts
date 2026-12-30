@@ -1,5 +1,6 @@
-import type { BookItem, PageRecord, PhonicsBook } from '../game/PhonicsBook';
+import type { PageRecord, PhonicsBook } from '../game/PhonicsBook';
 import { vowelOf } from '../game/letterRounds';
+import { bookButtons, drawButtons, type BookButton } from './bookButtons';
 import { draggable, make, nearestTo } from './drag';
 import { stickerSvg } from './stickers';
 import { WordDesk } from './WordDesk';
@@ -10,7 +11,7 @@ const STICK = 1.1;
 /** The child's book on screen: the page showing, the desk below it when there is something to do, and the buttons round it. */
 export class BookView {
   private readonly root: HTMLElement;
-  private readonly buttons = new Map<BookItem, HTMLElement>();
+  private readonly buttons: ReadonlyMap<BookButton, HTMLElement>;
   private leaf: HTMLElement | null = null;
   private desk: HTMLElement | null = null;
   private words: WordDesk | null = null;
@@ -21,14 +22,7 @@ export class BookView {
   constructor(private readonly ui: HTMLElement, private readonly book: PhonicsBook) {
     this.root = make('section', 'word-book', ui);
     this.root.setAttribute('aria-label', 'My book');
-    for (const [item, label, press] of [
-      ['back', 'Page before', () => book.turn(-1)], ['next', 'Next page', () => book.turn(1)], ['close', 'Close the book', () => book.close()],
-    ] as const) {
-      const button = make('button', `book-button is-${item}`, this.root);
-      button.setAttribute('aria-label', label);
-      button.addEventListener('pointerdown', press);
-      this.buttons.set(item, button);
-    }
+    this.buttons = bookButtons(this.root, book);
     this.lay(0);
     // A frame later, so that it slides in instead of being there.
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -67,10 +61,7 @@ export class BookView {
       line.textContent = word;
       line.classList.toggle('is-made', word !== '');
     });
-    for (const [item, button] of this.buttons) {
-      button.classList.toggle('is-shown', items.includes(item));
-      button.classList.toggle('is-chosen', item === cursor);
-    }
+    drawButtons(this.buttons, items, cursor);
     // Nothing left to do here: the way out is the thing to press.
     this.buttons.get('close')?.classList.toggle('is-ready', !book.words && !book.pending);
   }

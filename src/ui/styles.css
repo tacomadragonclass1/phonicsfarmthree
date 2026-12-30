@@ -684,6 +684,20 @@ canvas {
   pointer-events: none;
 }
 
+/* Opened by the child, at the community board. */
+.is-notebook.is-browsed {
+  pointer-events: auto;
+}
+
+.is-browsed .note-line {
+  cursor: pointer;
+}
+
+.is-browsed .note-line.is-chosen .note-word {
+  outline: 0.6vh solid #ffd052;
+  border-radius: 1.4vh;
+}
+
 .is-notebook .book-title {
   color: #2f6f8f;
 }

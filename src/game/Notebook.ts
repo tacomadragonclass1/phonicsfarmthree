@@ -4,7 +4,7 @@ import { trickyWords, type TripProgress } from './trickyWords';
 export type LineState = 'empty' | 'written' | 'right';
 export interface NoteLine { word: string; state: LineState }
 
-/** The page of tricky words Annette keeps, however it is drawn. */
+/** The page of tricky words kept on the community board, however it is drawn. */
 export interface Notebook {
   /** Opens it, or changes what an open one shows. `known` of `all` words have their check. */
   show(lines: readonly NoteLine[], known: number, all: number): void;

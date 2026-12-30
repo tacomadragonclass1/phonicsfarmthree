@@ -1,9 +1,10 @@
 import type { SoundPlayer, Vec3 } from '../core/contracts';
-import type { CutawayShot, FlightOptions, FlightStop } from '../camera/Cutaway';
+import { FLIGHT, type CutawayShot, type FlightOptions, type FlightStop } from '../camera/Cutaway';
 import { Crossing, type CrossingSpots } from './Crossing';
 import { BREACHES, FINALE, PARTY } from './finale';
 import { GIANT } from './giantMoves';
 import { wordKey } from './letterRounds';
+import type { BoardWalk } from './ScrollHunt';
 import { Script } from './Script';
 import { openNotebook, type NoteLine, type Notebook } from './Notebook';
 import { crossingRows, mark, nextRound, type TripProgress, type WordRow } from './trickyWords';
@@ -59,8 +60,8 @@ export interface LakeTripOptions {
   sound: SoundPlayer;
   lines: LakeLines;
   stage: Stage;
-  camera: { start(shot: CutawayShot, hold: number): void; fly(stops: readonly FlightStop[], options: FlightOptions): void; readonly active: boolean; readonly arrived: boolean };
-  shots: { sleeper: readonly FlightStop[]; stones: CutawayShot; reach: readonly (readonly FlightStop[])[]; finale: readonly FlightStop[] };
+  camera: { start(shot: CutawayShot, hold: number): void; fly(stops: readonly FlightStop[], options: FlightOptions): void; skip(): void; readonly active: boolean; readonly arrived: boolean };
+  shots: { sleeper: readonly FlightStop[]; stones: CutawayShot; board: CutawayShot; reach: readonly (readonly FlightStop[])[]; finale: readonly FlightStop[] };
   spots: CrossingSpots;
   /** The beginning of the stones, where he is put down after a fall; further from the water than this he is ashore. */
   shore: { x: number; z: number };
@@ -68,6 +69,7 @@ export interface LakeTripOptions {
   water: number;
   groundY: (x: number, z: number) => number;
   notebook: Notebook;
+  walk: BoardWalk;
   /** Give the keepers these words to hold, and have Annette ask for the first. */
   startHunt: (words: readonly string[]) => void;
   /** Something went well: a sound and a cheer. */
@@ -312,9 +314,9 @@ export class LakeTrip {
     } else this.fall = { at: beach, flailing: false, size: Math.min(1, Math.max(0.01, (now - gone) / APPEAR)) };
   }
 
-  /** Over the lake: Annette opens the notebook and they check each word he was called to. */
+  /** Over the lake: the camera goes back to the community board, where Annette opens the notebook and they check each word he was called to. */
   private arrive(): void {
-    const { progress, stage, sound, lines, notebook, onCheer, onCheck } = this.options;
+    const { progress, stage, sound, lines, notebook, camera, shots, walk, onCheer, onCheck } = this.options;
     stage.light(null);
     stage.refloat();
     const words = (this.crossing?.words ?? []).map(({ words: row, answer }) => row[answer]);
@@ -322,13 +324,15 @@ export class LakeTrip {
     const opened = mark(progress, words);
     const page = (upTo: number): void => openNotebook(notebook, words.map((word, i): NoteLine => ({ word, state: i < upTo ? 'right' : 'written' })), progress);
     this.phase = 'checking';
-    this.script = new Script(() => this.quiet, [
+    // Everything here is said while the camera is at the board, which stays until it is told to go.
+    this.script = new Script(() => !sound.busy && !walk.walking && (!camera.active || camera.arrived), [
       { run: () => undefined, pause: 0.7 },
+      { run: () => { walk.toBoard(); camera.start(shots.board, Infinity); }, pause: 0.2 },
       { run: () => { page(0); sound.playSequence([lines.check]); }, pause: 0.3 },
       ...words.map((word, i) => ({ run: () => { page(i + 1); onCheck(); sound.playSequence([wordKey(word)]); }, pause: 0.35 })),
       { run: () => { onCheer(); sound.playSequence([lines.all]); }, pause: 1.4 },
-      { run: () => notebook.close(), pause: 0.6 },
-      { run: () => this.toLever(opened), pause: 0 },
+      { run: () => { notebook.close(); camera.skip(); }, pause: FLIGHT + 0.1 },
+      { run: () => { walk.goHome(); this.toLever(opened); }, pause: 0 },
     ]);
   }
 

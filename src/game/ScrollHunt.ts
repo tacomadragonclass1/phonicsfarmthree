@@ -34,6 +34,13 @@ export interface Scrolls {
   handOver(): void;
 }
 
+/** Annette going to the community board, where the notebook is, and back to her place. */
+export interface BoardWalk {
+  toBoard(): void;
+  goHome(): void;
+  readonly walking: boolean;
+}
+
 export interface ScrollHuntOptions {
   keepers: readonly Vec3[];
   scrolls: Scrolls;
@@ -41,7 +48,10 @@ export interface ScrollHuntOptions {
   progress: TripProgress;
   sound: SoundPlayer;
   lines: HuntLines;
+  /** Where she is, moved by her walks. */
   annette: Vec3;
+  /** Her walks to the notebook on the community board and back. */
+  walk: BoardWalk;
   onRight: () => void;
   onDone: () => void;
   random?: () => number;
@@ -49,7 +59,7 @@ export interface ScrollHuntOptions {
 
 /**
  * Annette names a tricky word and he looks for the little stone keeper whose scroll says it. A wrong one is read to him
- * and stays where it is; the right one he carries to Annette, who writes it in the notebook.
+ * and stays where it is; the right one he carries to Annette, who takes it to the notebook on the community board.
  */
 export class ScrollHunt {
   readonly annette: Activatable;
@@ -72,11 +82,16 @@ export class ScrollHunt {
   private said = 0;
 
   constructor(private readonly options: ScrollHuntOptions) {
-    this.annette = { id: 'annette', position: { ...options.annette }, activate: () => this.talk() };
+    this.annette = { id: 'annette', position: options.annette, activate: () => this.talk() };
   }
 
   get wanted(): string | null {
     return this.asking;
+  }
+
+  /** Words of this round in the notebook already. */
+  get written(): readonly string[] {
+    return this.found;
   }
 
   /** What each keeper holds. */
@@ -185,20 +200,20 @@ export class ScrollHunt {
     ]);
   }
 
-  /** Annette takes the scroll, opens the notebook and puts the word in. */
+  /** Annette takes the scroll to the community board, opens the notebook there and puts the word in. */
   private deliver(): void {
     const word = this.carrying;
     if (word === null) return;
-    const { scrolls, sound, lines, notebook, onRight } = this.options;
+    const { scrolls, sound, lines, notebook, walk, onRight } = this.options;
     this.giving = true;
     this.idle = 0;
     sound.stop();
-    this.script = new Script(() => !sound.busy, [
-      { run: () => { this.carrying = null; scrolls.handOver(); onRight(); sound.playSequence([lines.yes[this.found.length % lines.yes.length]]); }, pause: 0.2 },
+    this.script = new Script(() => !sound.busy && !walk.walking, [
+      { run: () => { this.carrying = null; scrolls.handOver(); walk.toBoard(); onRight(); sound.playSequence([lines.yes[this.found.length % lines.yes.length]]); }, pause: 0.2 },
       { run: () => { this.write(); sound.playSequence([lines.write]); }, pause: 0.1 },
       { run: () => { this.found.push(word); this.write(); sound.playSequence([wordKey(word)]); }, pause: 1.1 },
       { run: () => notebook.close(), pause: 0.5 },
-      { run: () => { this.shut(); this.offer(); this.bumpReady = false; this.next(); }, pause: 0 },
+      { run: () => { walk.goHome(); this.shut(); this.offer(); this.bumpReady = false; this.next(); }, pause: 0 },
     ]);
   }
 

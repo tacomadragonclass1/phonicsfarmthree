@@ -9,7 +9,8 @@ import type { Placement, ScenePlan } from './scenePlan';
  * `?lake&set=3` to its third five words, `?lake&free` to the end, with the dragon out.
  * Land, rocks, water, word stones and the giant are lake.json, modelled by tools/blender/newlook/lake_models.py.
  *
- *   south   THE LANDING: Annette, the way home, and the word stones leading over the water; the koi pond and the stone turtle
+ *   south   THE LANDING: Annette, the community board, and the word stones leading over the water; the koi pond and the stone turtle;
+ *           the way home far down in the south meadow, where nobody goes through it by accident
  *   middle  THE STONE GIANT on his lotus, water pouring from his bowl, cliffs and a waterfall behind him
  *   west    the wishing tree, the pinwheels, and the bell on the hill over the water
  *   east    the lantern pier, the mushroom ring and the crystal cave under the cliffs
@@ -29,6 +30,7 @@ const spot = (model: Placement['model'], x: number, z: number, yaw: number, clea
 const lotus = (x: number, z: number): Placement => ({ ...thing('lotus')(x, z, 1.3), y: lake.water + 0.05 });
 const { giant, dais, crossing } = lake;
 const GIANT_TREE = 'giant tree';
+const { board } = lake;
 const onLand = (x: number, z: number): boolean => lake.peaks.every(({ base: [px, pz, r] }) => Math.hypot(x - px, z - pz) > r);
 
 export const LAKE: ScenePlan = {
@@ -91,6 +93,7 @@ export const LAKE: ScenePlan = {
         { eye: [-5.6, 3.4, 6], at: [-7.1, 1.0, -1.7], seconds: 2.4 },
       ],
       stones: { eye: [0, 9.5, 22.5], at: [0, 0, 7] },
+      board: { eye: [board.x + 1.4, 2.5, board.z + 5.6], at: [board.x, 1.25, board.z] },
       // His face as he wakes, his arm out over the water, his fingers on the lock, and the heart on his chest: GIANT's times, less the flight there.
       reach: lake.locks.map(([x, z]): FlightStop[] => [
         { eye: [x * 0.3, 11, 9], at: [0, 14.2, -14], seconds: 0 },
@@ -112,6 +115,7 @@ export const LAKE: ScenePlan = {
     { eye: [13, 6, 22], at: [9.5, 0.8, 11], seconds: 2.4 },
   ],
   home: lake.home,
+  board,
   annette: [[-4.2, 20], [-4.2, 20.2]].map(([x, z]) => ({ x, z })),
   bounds: lake.bounds,
   lookouts: [

@@ -122,13 +122,14 @@ function lake(progress: TripProgress = freshTrip()) {
   const shot = { eye: [0, 0, 0], at: [0, 0, 1] } as const;
   const camera = new Cutaway();
   const keepers = Array.from({ length: 8 }, (_, i) => ({ x: 50 + 5 * i, y: 0, z: 50 }));
+  const walk = { toBoard: note('to the board'), goHome: note('home'), walking: false };
   const hunt: ScrollHunt = new ScrollHunt({
-    keepers, notebook, progress, sound, lines: LAKE_LINES, annette: { x: -4, y: 0, z: 20 }, random: seededRandom(7),
+    keepers, notebook, walk, progress, sound, lines: LAKE_LINES, annette: { x: -4, y: 0, z: 20 }, random: seededRandom(7),
     scrolls: { deal: note('deal'), nod: note('nod'), take: note('take'), handOver: note('handOver') }, onRight: () => undefined, onDone: () => game.huntDone(),
   });
   const game: LakeTrip = new LakeTrip({
-    progress, sound, stage, camera, notebook, lines: LAKE_LINES, spots, shore: { x: 0, z: 17 }, water: -0.5, groundY: () => 0,
-    shots: { sleeper: [{ ...shot, seconds: 0 }, { ...shot, seconds: 6 }], stones: shot, reach: spots.rows.map(() => [{ ...shot, seconds: 0 }, { ...shot, seconds: 7 }]), finale: [{ ...shot, seconds: FINALE.done }] },
+    progress, sound, stage, camera, notebook, walk, lines: LAKE_LINES, spots, shore: { x: 0, z: 17 }, water: -0.5, groundY: () => 0,
+    shots: { sleeper: [{ ...shot, seconds: 0 }, { ...shot, seconds: 6 }], stones: shot, board: shot, reach: spots.rows.map(() => [{ ...shot, seconds: 0 }, { ...shot, seconds: 7 }]), finale: [{ ...shot, seconds: FINALE.done }] },
     startHunt: (words) => hunt.begin(words), onCheer: () => undefined, onCheck: () => undefined, onLever: note('clunk'), onTuneUp: note('tuneUp'), onMusic: note('music'), toDance: note('toDance'), dancers: 8, onSplash: note('wet'), onStir: () => undefined, onWhisk: () => undefined, random: seededRandom(4),
   });
   const at: Vec3 = { x: 0, y: 0, z: 22 };
@@ -156,7 +157,7 @@ function lake(progress: TripProgress = freshTrip()) {
   };
   /** Up the steps, and the lever. */
   const pull = (): void => { until(() => game.phase === 'lever'); at.x = 2.7; at.z = -3; game.pull(); };
-  return { pull, game, hunt, progress, spoken, did, pages, at, wait, until, open, deliver, findAll, answer, stand, cross };
+  return { pull, game, hunt, progress, spoken, did, pages, at, wait, until, open, deliver, findAll, answer, stand, cross, walk, camera };
 }
 
 describe('ScrollHunt', () => {
@@ -178,7 +179,8 @@ describe('ScrollHunt', () => {
     expect(t.pages).toEqual([]);
     t.spoken.length = 0;
     t.deliver();
-    expect(t.did.at(-1)).toBe('handOver');
+    // To the board with it, where the notebook is, and back.
+    expect(t.did.slice(-3)).toEqual(['handOver', 'to the board', 'home']);
     expect(t.spoken.slice(0, 3)).toEqual([LAKE_LINES.yes[0], LAKE_LINES.write, 'word_the']);
     expect(t.pages).toContain('the:written and:empty a:empty is:empty I:empty 0');
     expect(t.pages.at(-1)).toBe('closed');
@@ -310,6 +312,36 @@ describe('LakeTrip', () => {
     expect(t.game.leverReady).toBe(true);
     t.game.pull();
     expect(t.did.at(-1)).toBe('music true');
+  });
+
+  it('checks the words at the community board, and gives him back the camera before he goes to the lever', () => {
+    const t = lake({ ...freshTrip(), told: true });
+    t.game.begin();
+    t.findAll();
+    t.pages.length = 0;
+    t.cross();
+    t.until(() => t.pages.length > 0);
+    expect(t.did.at(-1)).toBe('to the board');
+    expect(t.camera.arrived).toBe(true);
+    t.until(() => t.pages.at(-1) === 'closed');
+    expect(t.camera.share).toBeGreaterThan(0.9);
+    t.until(() => t.game.phase === 'lever');
+    expect(t.camera.active).toBe(false);
+    expect(t.did).toContain('home');
+  });
+
+  it('writes nothing until she has walked to the board', () => {
+    const t = lake({ ...freshTrip(), told: true });
+    t.game.begin();
+    t.wait(0.5);
+    t.open('the');
+    t.wait(3);
+    t.walk.walking = true;
+    t.deliver();
+    expect(t.pages).toEqual([]);
+    t.walk.walking = false;
+    t.wait(8);
+    expect(t.pages.at(-1)).toBe('closed');
   });
 
   it('waits at the lever for as long as he likes, then has the giant reach for one lock', () => {

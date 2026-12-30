@@ -79,6 +79,8 @@ export interface DebugHook {
     kid: number;
     choosing: number | null;
     round: number;
+    /** The tricky words, while he leafs through them. */
+    list: { page: number; cursor: string; words: string[] } | null;
     book: { page: number; cursor: string; pending: boolean; stickers: number; boxes: (string | null)[]; made: string[]; hint: string } | null;
     frames: number;
     /** What the last frame cost to draw. */

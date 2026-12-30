@@ -69,7 +69,7 @@ export interface CrossingPlan {
   lever: { x: number; y: number; z: number };
   /** The placement that grows on his head and moves with it. */
   giantTree: string;
-  shots: { sleeper: readonly FlightStop[]; stones: CutawayShot; reach: readonly (readonly FlightStop[])[]; finale: readonly FlightStop[] };
+  shots: { sleeper: readonly FlightStop[]; stones: CutawayShot; board: CutawayShot; reach: readonly (readonly FlightStop[])[]; finale: readonly FlightStop[] };
   /** Where everybody dances at the end, by the giant's feet. */
   dance: { y: number; player: readonly [number, number]; annette: readonly [number, number]; keepers: readonly (readonly [number, number])[] };
 }
@@ -95,7 +95,7 @@ export interface ScenePlan {
   rounds?: readonly LetterRound[];
   /** Where the letters of the second round hide, then the third's, and so on: no place is used twice. */
   laterPlaces?: readonly (readonly HidingPlace[])[];
-  /** Where he opens his book by himself. */
+  /** The community board: the book is kept on it, for Annette to open or for him by himself. */
   board?: { x: number; z: number; yaw: number };
   /** Chuck is kept inside this. */
   bounds: { west: number; east: number; north: number; south: number };
