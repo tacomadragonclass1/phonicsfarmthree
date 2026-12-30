@@ -289,7 +289,7 @@ async function play(place: Place, shared: Shared): Promise<Place> {
     groundY: (x, z) => groundFromSky(physics, x, z),
     notebook, walk, startHunt: (words) => scrolls?.begin(words), onCheer: cheer, onCheck: () => audio.chime(740),
     onLever: () => audio.clunk(), onTuneUp: () => void audio.tuneUp(BEAT).catch(console.error), onMusic: (playing) => audio.dance(playing),
-    toDance, dancers: plan.tricky.keepers.length, onSplash: () => audio.splash(), onStir: (seconds) => audio.rumble(seconds), onWhisk: () => { audio.chime(1175); world.annette?.view.cheer(); },
+    toDance, dancers: plan.tricky.keepers.length, onSplash: () => audio.splash(), onStir: (seconds, share) => audio.rumble(seconds, share), onWhisk: () => { audio.chime(1175); world.annette?.view.cheer(); },
   }) : null;
   /** On the island beside Annette's place; the camera is far off when he is moved. */
   function toDance(): void {

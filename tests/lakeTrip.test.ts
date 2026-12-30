@@ -130,7 +130,7 @@ function lake(progress: TripProgress = freshTrip()) {
   const game: LakeTrip = new LakeTrip({
     progress, sound, stage, camera, notebook, walk, lines: LAKE_LINES, spots, shore: { x: 0, z: 17 }, water: -0.5, groundY: () => 0,
     shots: { sleeper: [{ ...shot, seconds: 0 }, { ...shot, seconds: 6 }], stones: shot, board: shot, reach: spots.rows.map(() => [{ ...shot, seconds: 0 }, { ...shot, seconds: 7 }]), finale: [{ ...shot, seconds: FINALE.done }] },
-    startHunt: (words) => hunt.begin(words), onCheer: () => undefined, onCheck: () => undefined, onLever: note('clunk'), onTuneUp: note('tuneUp'), onMusic: note('music'), toDance: note('toDance'), dancers: 8, onSplash: note('wet'), onStir: () => undefined, onWhisk: () => undefined, random: seededRandom(4),
+    startHunt: (words) => hunt.begin(words), onCheer: () => undefined, onCheck: () => undefined, onLever: note('clunk'), onTuneUp: note('tuneUp'), onMusic: note('music'), toDance: note('toDance'), dancers: 8, onSplash: note('wet'), onStir: note('rumble'), onWhisk: () => undefined, random: seededRandom(4),
   });
   const at: Vec3 = { x: 0, y: 0, z: 22 };
   const wait = (seconds: number): void => {
@@ -228,6 +228,8 @@ describe('LakeTrip', () => {
     t.game.begin();
     t.wait(22);
     expect(t.did.filter((one) => one.startsWith('stir'))).toHaveLength(1);
+    // Well under her voice.
+    expect(t.did).toContain('rumble 7.2 0.35');
     expect(t.spoken.slice(0, 3)).toEqual([LAKE_LINES.intro, LAKE_LINES.story, LAKE_LINES.how]);
     const again = lake(t.progress);
     again.game.begin();

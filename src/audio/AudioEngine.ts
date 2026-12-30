@@ -137,10 +137,10 @@ export class AudioEngine implements ClipBackend, Disposable {
     playSplash(this.context, this.master);
   }
 
-  /** Something huge turning over under the lake, and its chains. */
-  rumble(seconds: number): void {
+  /** Something huge turning over under the lake, and its chains. `share` of its full loudness. */
+  rumble(seconds: number, share = 1): void {
     if (this.disposed) return;
-    playRumble(this.context, this.master, seconds);
+    playRumble(this.context, this.master, seconds, share);
   }
 
   /** Has the band tune up, so that `dance` can start on the beat. `beat` in seconds. */

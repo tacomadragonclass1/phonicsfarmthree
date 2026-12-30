@@ -1,5 +1,6 @@
-/** A deep growl under everything, swelling and dying away, with chains knocking in it. */
-export function playRumble(context: AudioContext, destination: AudioNode, seconds: number, volume = 0.55): void {
+/** A deep growl under everything, swelling and dying away, with chains knocking in it. `share` of its full loudness. */
+export function playRumble(context: AudioContext, destination: AudioNode, seconds: number, share = 1): void {
+  const volume = 0.55 * share;
   const now = context.currentTime;
   const { sampleRate } = context;
   const noise = context.createBuffer(1, Math.ceil(sampleRate * seconds), sampleRate);

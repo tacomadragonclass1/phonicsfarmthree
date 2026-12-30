@@ -84,8 +84,8 @@ export interface LakeTripOptions {
   toDance: () => void;
   /** How many keepers there are to ask. */
   dancers: number;
-  /** The lake shakes for this long. */
-  onStir: (seconds: number) => void;
+  /** The lake shakes for this long, at this share of its full loudness. */
+  onStir: (seconds: number, share: number) => void;
   onSplash: () => void;
   onWhisk: () => void;
   random?: () => number;
@@ -106,6 +106,8 @@ const BOB = 0.13;
 const STORY_AT = 1.5;
 const STIR_AT = 2.5;
 const STIR_SECONDS = 7.2;
+/** She tells the story over it: loud, it buried her words. */
+const STORY_RUMBLE = 0.35;
 const STORY_HOLD = 1.8;
 /** A lock comes off, and he feels it. */
 const LOCK_STIR = 2.4;
@@ -222,14 +224,14 @@ export class LakeTrip {
     this.told = now;
     if (before < STORY_AT && now >= STORY_AT) sound.playSequence([lines.story]);
     if (before < STIR_AT && now >= STIR_AT) {
-      this.stir(STIR_SECONDS);
+      this.stir(STIR_SECONDS, STORY_RUMBLE);
       this.told = null;
     }
   }
 
-  private stir(seconds: number): void {
+  private stir(seconds: number, share = 1): void {
     this.options.stage.stir(seconds);
-    this.options.onStir(seconds);
+    this.options.onStir(seconds, share);
   }
 
   private get quiet(): boolean {
@@ -382,7 +384,7 @@ export class LakeTrip {
     const { progress, stage, shots, camera, sound, lines, onLever, onStir, onCheer, onCheck, onTuneUp } = this.options;
     sound.stop();
     this.play([
-      { at: 0, run: () => { stage.readyLever(false); stage.reach(lock); onLever(); onStir(GIANT.reach); camera.fly(last ? [...shots.reach[lock], ...shots.finale] : shots.reach[lock], { hold: last ? 0 : REACH_HOLD }); if (last) onTuneUp(); } },
+      { at: 0, run: () => { stage.readyLever(false); stage.reach(lock); onLever(); onStir(GIANT.reach, 1); camera.fly(last ? [...shots.reach[lock], ...shots.finale] : shots.reach[lock], { hold: last ? 0 : REACH_HOLD }); if (last) onTuneUp(); } },
       { at: GIANT.look, run: () => { if (lock === 0) sound.playSequence([lines.wake]); } },
       { at: GIANT.pull, run: () => { stage.openLock(lock); this.stir(LOCK_STIR); onCheer(); } },
       { at: GIANT.set, run: () => { onCheck(); if (progress.free) stage.wake(); } },
@@ -409,7 +411,7 @@ export class LakeTrip {
     const { stage, sound, lines, onSplash, onCheer, onStir, onWhisk, onCheck, toDance, dancers } = this.options;
     const at = (time: number, run: () => void): Cue => ({ at: from + time, run });
     return [
-      at(FINALE.stir, () => { stage.stir(FINALE.swim + 0.6 - FINALE.stir); onStir(FINALE.swim + 1); }),
+      at(FINALE.stir, () => { stage.stir(FINALE.swim + 0.6 - FINALE.stir); onStir(FINALE.swim + 1, 1); }),
       // The stones would be in his way.
       at(FINALE.eyes, () => stage.lower()),
       at(FINALE.swim, () => stage.release()),
