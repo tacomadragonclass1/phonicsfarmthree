@@ -1,5 +1,6 @@
 import type { CameraProbe, Vec3 } from '../core/contracts';
 import { clamp, damp, lerp, wrapAngle } from '../core/math';
+import type { HomeView } from './viewField';
 
 export interface FollowCameraOptions {
   distance?: number;
@@ -63,6 +64,10 @@ export interface CloseUpOptions {
 export const CLOSE_UP_EASE = 0.9;
 /** How fast one shot turns into another when the second starts before the first is over. */
 const SHOT_RATE = 3.5;
+/** How fast the home view turns into that of the next place: a drift, not a swing. */
+const PLACE_RATE = 2;
+/** Metres the player may still zoom out from a home view that is already far back. */
+const ZOOM_ROOM = 3;
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const finite = (v: number) => Number.isFinite(v);
@@ -82,7 +87,9 @@ export class FollowCameraRig {
   private interrupted: { shot: CloseUpShot; options: CloseUpOptions } | null = null;
   private readonly probe: CameraProbe | null;
 
-  private readonly homeYaw: number;
+  /** The view it comes home to, and the one that is turning into. */
+  private readonly home: HomeView;
+  private readonly homeWanted: HomeView;
   private offset = 0;
   /** Metres the camera has been pulled in by something in the way. */
   private blockedBy = 0;
@@ -91,6 +98,8 @@ export class FollowCameraRig {
   private distanceNow: number;
   /** Set by resetView: everything eases back to the home view until the next input. */
   private homing = false;
+  /** The player has chosen a tilt or zoom that nothing brings back. */
+  private moved = false;
   private started = false;
 
   private shot: CloseUpShot | null = null;
@@ -175,7 +184,8 @@ export class FollowCameraRig {
     this.opts = opts;
     this.probe = options.probe ?? null;
     this.snapBack = options.snapBack ?? null;
-    this.homeYaw = wrapAngle(opts.homeYaw);
+    this.home = { yaw: wrapAngle(opts.homeYaw), distance: opts.distance, pitch: opts.pitch, lookHeight: opts.lookHeight, asideX: 0, asideZ: 0 };
+    this.homeWanted = { ...this.home };
     this.pitchNow = opts.pitch;
     this.distanceNow = opts.distance;
   }
@@ -185,7 +195,28 @@ export class FollowCameraRig {
     return this.pose.yaw;
   }
 
+  /** Another place, another view to come home to; null for the usual one. A camera the player has moved stays theirs until it comes home. */
+  setHome(view: HomeView | null): void {
+    const { homeYaw, distance, pitch, lookHeight } = this.opts;
+    Object.assign(this.homeWanted, view ?? { yaw: homeYaw, distance, pitch, lookHeight, asideX: 0, asideZ: 0 });
+  }
+
+  private stepHome(dt: number): void {
+    const { home, homeWanted: to } = this;
+    home.yaw = wrapAngle(home.yaw + wrapAngle(to.yaw - home.yaw) * (1 - Math.exp(-PLACE_RATE * dt)));
+    for (const key of ['distance', 'pitch', 'lookHeight', 'asideX', 'asideZ'] as const) home[key] = damp(home[key], to[key], PLACE_RATE, dt);
+    if (this.astray !== null || this.homing || this.moved) return;
+    this.pitchNow = home.pitch;
+    this.distanceNow = home.distance;
+  }
+
+  /** How much of the home view's look to the side is left: none close up, or he would be out of the picture. */
+  private get aside(): number {
+    return clamp(this.distanceNow / this.home.distance, 0, 1) ** 2;
+  }
+
   snap(target: Vec3): void {
+    Object.assign(this.home, this.homeWanted);
     this.focus.x = target.x;
     this.focus.y = target.y;
     this.focus.z = target.z;
@@ -193,10 +224,11 @@ export class FollowCameraRig {
     this.leadVec.y = 0;
     this.leadVec.z = 0;
     this.offset = 0;
-    this.pitchNow = this.opts.pitch;
-    this.pitchDrawn = this.opts.pitch;
-    this.distanceNow = this.opts.distance;
+    this.pitchNow = this.home.pitch;
+    this.pitchDrawn = this.home.pitch;
+    this.distanceNow = this.home.distance;
     this.homing = false;
+    this.moved = false;
     this.astray = null;
     this.interrupted = null;
     this.blockedBy = 0;
@@ -205,10 +237,10 @@ export class FollowCameraRig {
     this.closeness = 0;
     this.carryOverLeft = 0;
     this.started = true;
-    this.pose.yaw = wrapAngle(this.homeYaw);
+    this.pose.yaw = this.home.yaw;
     this.setLookAt(0);
-    this.placeAt(this.opts.distance);
-    this.pose.distance = this.opts.distance;
+    this.placeAt(this.home.distance);
+    this.pose.distance = this.home.distance;
   }
 
   /** Ease back to the home view: yaw, tilt and zoom. Any camera input takes over again. */
@@ -219,9 +251,9 @@ export class FollowCameraRig {
     this.interrupted = null;
   }
 
-  /** True while the camera is swinging home by itself. */
+  /** True while the camera is turning by itself: swinging home, or into the view of another place. */
   get returning(): boolean {
-    return this.homing && Math.abs(this.offset) > 0.02;
+    return (this.homing && Math.abs(this.offset) > 0.02) || Math.abs(wrapAngle(this.homeWanted.yaw - this.home.yaw)) > 0.02;
   }
 
   /** Ease into a close-up. It holds until endCloseUp or the player moves the camera. */
@@ -256,17 +288,25 @@ export class FollowCameraRig {
     return this.shot !== null;
   }
 
+  private get steepest(): number {
+    return Math.max(this.opts.pitchMax, this.home.pitch);
+  }
+
+  private get farthest(): number {
+    return Math.max(this.opts.distanceMax, this.home.distance + ZOOM_ROOM);
+  }
+
   /** Drop the close-up where it stands: the view on screen becomes the player's own, with no jump. */
   private handOver(): void {
     if (!this.shot) return;
     if (!this.ending) this.interrupted = { shot: this.shot, options: this.subject && this.subjectWanted ? { subject: this.subject } : {} };
     const opts = this.opts;
     const t = smooth(this.closeness);
-    this.pitchNow = clamp(lerp(this.pitchNow, this.drawn.pitch, t), opts.pitchMin, opts.pitchMax);
-    this.distanceNow = clamp(lerp(this.distanceNow, this.drawn.distance, t), opts.distanceMin, opts.distanceMax);
-    this.carryOver.x = this.pose.lookAt.x - this.focus.x;
-    this.carryOver.y = this.pose.lookAt.y - this.focus.y - opts.lookHeight;
-    this.carryOver.z = this.pose.lookAt.z - this.focus.z;
+    this.pitchNow = clamp(lerp(this.pitchNow, this.drawn.pitch, t), opts.pitchMin, this.steepest);
+    this.distanceNow = clamp(lerp(this.distanceNow, this.drawn.distance, t), opts.distanceMin, this.farthest);
+    this.carryOver.x = this.pose.lookAt.x - this.focus.x - this.home.asideX * this.aside;
+    this.carryOver.y = this.pose.lookAt.y - this.focus.y - this.home.lookHeight;
+    this.carryOver.z = this.pose.lookAt.z - this.focus.z - this.home.asideZ * this.aside;
     this.carryOverLeft = 1;
     this.shot = null;
     this.subject = null;
@@ -329,6 +369,7 @@ export class FollowCameraRig {
 
     if (steering) {
       this.homing = false;
+      this.moved = true;
       this.astray = 0;
       if (Math.abs(yawInput) > 0.05) {
         const swung = this.offset + yawInput * opts.yawSpeed * dt;
@@ -336,18 +377,19 @@ export class FollowCameraRig {
         this.offset = opts.yawRange >= Math.PI ? wrapAngle(swung) : clamp(swung, -opts.yawRange, opts.yawRange);
       }
       if (Math.abs(pitchInput) > 0.05) {
-        this.pitchNow = clamp(this.pitchNow + pitchInput * opts.pitchSpeed * dt, opts.pitchMin, opts.pitchMax);
+        this.pitchNow = clamp(this.pitchNow + pitchInput * opts.pitchSpeed * dt, opts.pitchMin, this.steepest);
       }
       if (Math.abs(zoomInput) > 0.05) {
-        this.distanceNow = clamp(this.distanceNow - zoomInput * opts.zoomSpeed * dt, opts.distanceMin, opts.distanceMax);
+        this.distanceNow = clamp(this.distanceNow - zoomInput * opts.zoomSpeed * dt, opts.distanceMin, this.farthest);
       }
     } else if (this.homing) {
       this.offset = damp(this.offset, 0, opts.homeRate, dt);
-      this.pitchNow = damp(this.pitchNow, opts.pitch, opts.homeRate, dt);
-      this.distanceNow = damp(this.distanceNow, opts.distance, opts.homeRate, dt);
+      this.pitchNow = damp(this.pitchNow, this.home.pitch, opts.homeRate, dt);
+      this.distanceNow = damp(this.distanceNow, this.home.distance, opts.homeRate, dt);
     }
     if (!steering) this.stepAstray(speed > 0.5, dt);
-    this.pose.yaw = wrapAngle(this.homeYaw + this.offset);
+    this.stepHome(dt);
+    this.pose.yaw = wrapAngle(this.home.yaw + this.offset);
 
     this.stepCloseUp(dt);
     const t = smooth(this.closeness);
@@ -372,9 +414,9 @@ export class FollowCameraRig {
   private setLookAt(t: number, target: Vec3 = this.focus): void {
     const look = this.pose.lookAt;
     const left = smooth(this.carryOverLeft);
-    look.x = this.focus.x + this.carryOver.x * left;
-    look.y = this.focus.y + this.opts.lookHeight + this.carryOver.y * left;
-    look.z = this.focus.z + this.carryOver.z * left;
+    look.x = this.focus.x + this.home.asideX * this.aside + this.carryOver.x * left;
+    look.y = this.focus.y + this.home.lookHeight + this.carryOver.y * left;
+    look.z = this.focus.z + this.home.asideZ * this.aside + this.carryOver.z * left;
     if (!this.shot) return;
     const other = this.subject ?? target;
     const share = this.subjectShare / 2;

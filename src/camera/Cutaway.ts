@@ -16,6 +16,8 @@ export interface FlightOptions {
   hold?: number;
   /** Begins at the first stop outright, for a picture that was hidden until now, instead of flying there from Chuck. */
   cut?: boolean;
+  /** Ends outright after the last stop instead of flying home, for a place too far away. Warns through `ending` this many seconds before. */
+  veil?: number;
 }
 
 /** Seconds to fly there, and to fly back. */
@@ -33,23 +35,25 @@ export class Cutaway {
   private out = 0;
   private home = 0;
   private flying = false;
+  private veil: number | null = null;
 
   /** `hold` is how many seconds it stays. */
   start(shot: CutawayShot, hold: number): void {
     this.fly([{ ...shot, seconds: 0 }], { hold });
   }
 
-  fly(stops: readonly FlightStop[], { hold = 0, cut = false }: FlightOptions = {}): void {
+  fly(stops: readonly FlightStop[], { hold = 0, cut = false, veil }: FlightOptions = {}): void {
     this.stops = stops;
     this.out = cut ? 0 : FLIGHT;
     this.home = this.out + stops.slice(1).reduce((sum, stop) => sum + stop.seconds, 0) + hold;
     this.time = 0;
     this.flying = stops.length > 0;
+    this.veil = veil ?? null;
   }
 
   /** Straight home from wherever it is; one still on its way out arrives first. */
   skip(): void {
-    if (this.flying) this.home = Math.min(this.home, Math.max(this.out, this.time));
+    if (this.flying) this.home = Math.min(this.home, Math.max(this.out, this.time) + (this.veil ?? 0));
   }
 
   get active(): boolean {
@@ -61,18 +65,23 @@ export class Cutaway {
     return this.flying && this.time >= this.out;
   }
 
+  /** It is about to end outright: time to hide the jump. */
+  get ending(): boolean {
+    return this.flying && this.veil !== null && this.time >= this.home - this.veil;
+  }
+
   /** 0 with Chuck, 1 at the far place. */
   get share(): number {
     if (!this.flying) return 0;
     const out = this.out > 0 ? this.time / this.out : 1;
-    const back = (this.home + FLIGHT - this.time) / FLIGHT;
+    const back = this.veil !== null ? 1 : (this.home + FLIGHT - this.time) / FLIGHT;
     return smooth(clamp(Math.min(out, back), 0, 1));
   }
 
   update(dt: number): void {
     if (!this.flying) return;
     this.time += dt;
-    if (this.time >= this.home + FLIGHT) this.flying = false;
+    if (this.time >= this.home + (this.veil !== null ? 0 : FLIGHT)) this.flying = false;
   }
 
   /** Moves the game's own view towards the shot; `eye` and `at` are changed in place. */

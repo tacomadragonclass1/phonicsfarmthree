@@ -51,4 +51,21 @@ describe('Cutaway', () => {
     expect(Math.hypot(after[0].x - before[before.length - 1].x, after[0].z - before[before.length - 1].z)).toBeLessThan(0.6);
     expect(cut.active).toBe(false);
   });
+
+  it('ends outright at a place too far away to fly home from, and warns before it does', () => {
+    const cut = new Cutaway();
+    cut.fly(tour, { cut: true, veil: 0.5 });
+    fly(cut, 5.4);
+    expect(cut.ending).toBe(false);
+    fly(cut, 0.3);
+    expect(cut.ending && cut.active && cut.share === 1).toBe(true);
+    fly(cut, 0.4);
+    expect(cut.active || cut.ending).toBe(false);
+    cut.fly(tour, { cut: true, veil: 0.5 });
+    fly(cut, 2);
+    cut.skip();
+    expect(cut.ending).toBe(true);
+    fly(cut, 0.6);
+    expect(cut.active).toBe(false);
+  });
 });

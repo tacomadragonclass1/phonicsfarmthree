@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { DRAW, drawAt } from '../assets/look/drawOrder';
+import { openRocks } from './openRocks';
 import type { BlockState, Vec3 } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import type { AssetLibrary } from '../assets/AssetLibrary';
 import { BLOCK_MODELS, KIDS, MODELS } from '../assets/manifest';
 import { CLEAR_MORNING, createDaylight, createHaze, type Daylight } from '../assets/look/Daylight';
-import { applyGouache, GouacheMaterial } from '../assets/look/GouacheMaterial';
+import { applyGouache, GouacheMaterial, type GouacheOptions } from '../assets/look/GouacheMaterial';
 import { createMistBanks } from '../assets/look/mist';
 import { findLamps, lightNearest, NIGHT } from '../assets/look/night';
 import { WaterMaterial } from '../assets/look/WaterMaterial';
@@ -17,6 +18,7 @@ import { staticFromSpec, worldTriangles } from './colliders';
 import type { DayCycle } from './DayCycle';
 import { GateDoors } from './GateDoors';
 import { createFireflies } from './Fireflies';
+import { createPetals } from './petals';
 import { buildRug, EVEN_RUG, RUG_RINGS, scatterTufts } from './GrassRug';
 import { ScrollKeepers } from './ScrollKeepers';
 import { enliven, type Living } from './spots';
@@ -31,6 +33,8 @@ const LETTER_CLEARING = 1.15;
 const LETTER_CLEARING_AHEAD = 0.45;
 /** Top of the stone a letter may stand on. */
 const PLINTH_HEIGHT = 0.36;
+/** Seconds the waterfall takes to draw aside. */
+const PARTING = 2.6;
 /** In mist, grass further from Chuck than this is only its painted ground. */
 const RUG_REACH = 21;
 /** Above any ground there is, so a ray down from here always finds it. */
@@ -41,6 +45,11 @@ export function groundFromSky(physics: PhysicsWorld, x: number, z: number): numb
   return physics.groundHeight(x, z, SKY_HIGH, (id) => id.startsWith('terrain'), 2 * SKY_HIGH) ?? 0;
 }
 export const BLOCK_SIZE = BLOCK_HALF * 2;
+/** How the names of the arch over the way to the falls, and of what grows on it, end in the rock model. */
+const ARCH = 'keyhole';
+/** Metres from him at which rock begins to be in the camera's way, and how far leaves stand out from it. */
+const OFF_HIM = 1.3;
+const LEAFY = 0.8;
 
 export interface BuiltScene {
   daylight: Daylight;
@@ -52,18 +61,22 @@ export interface BuiltScene {
   blocks: { state: BlockState; view: BlockView }[];
   annette: { view: CharacterView; bubble: THREE.Object3D } | null;
   gate: GateDoors | null;
+  /** The gate to the second half of the place. */
+  redGate: GateDoors | null;
+  /** Draws the waterfall aside from the doors behind it. `at once`: it has been so since he came. */
+  partFalls(atOnce?: boolean): void;
   /** Takes a found letter out of the world. */
   takeAway(id: string): void;
   /** Sets out these letters, each at the place given for it, and puts all others away. */
   setOut(letters: readonly string[], places: readonly HidingPlace[]): void;
-  /** Takes a tree out of the picture while the camera is in its leaves. */
-  clearView(eye: THREE.Vector3): void;
+  /** Takes a tree out of the picture while the camera is in its leaves, and opens the rocks that hide Chuck. */
+  clearView(eye: THREE.Vector3, chuck: THREE.Vector3, dt: number): void;
   /** The stone keepers of the scrolls, and where each one's foot is. */
   keepers: { view: ScrollKeepers; feet: readonly Vec3[] } | null;
   /** Things that answer the button: the bell on the hill. */
   bells: readonly { position: Vec3; ring: () => void }[];
-  /** The foot of the community board. */
-  board: Vec3 | null;
+  /** The foot of each community board. */
+  boards: readonly Vec3[];
   tuftCount: number;
   /** Lights the place as the cycle says. */
   setSky(cycle: DayCycle, time: number, chuck: Vec3): void;
@@ -172,6 +185,7 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   const moving: ((time: number, chuck: Vec3, seen: Vec3) => void)[] = [];
   const bells: { position: Vec3; ring: () => void }[] = [];
   /** Trees so big that the camera can end up in their leaves. */
+  let makeWay: ReturnType<typeof openRocks> | null = null;
   const tall: { box: THREE.Box3; model: THREE.Object3D; material: THREE.Material }[] = [];
   /** Sets something going that moves by itself. */
   const letLive = (living: Living | null, model: THREE.Object3D): void => {
@@ -192,6 +206,19 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   scene.add(ground);
   const path = meshNamed(ground, 'path');
   const grass = meshNamed(ground, 'grass_base');
+  const grasses = [grass];
+  if (plan.beyond) {
+    const more = library.instantiate(plan.beyond.ground);
+    applyGouache(more, { brush: 0.05, ...land });
+    drawAt(more, DRAW.land);
+    scene.add(more);
+    grasses.push(meshNamed(more, 'grass_base'));
+    for (const [id, name] of [['terrain-floor-beyond', 'floor'], ['walls-beyond', 'walls']] as const) {
+      const mesh = meshNamed(more, name);
+      physics.addStatic({ id, shape: { kind: 'trimesh', ...worldTriangles(mesh) }, position: { x: 0, y: 0, z: 0 }, layer: Layer.World });
+      mesh.removeFromParent();
+    }
+  }
   // Only the lip of the rug drops a shadow, on the path beside it.
   meshNamed(ground, 'grass_rim').castShadow = !plan.ownFloor;
   const solid: [string, THREE.Mesh][] = plan.ownFloor ? [['terrain-floor', meshNamed(ground, 'floor')], ['walls', meshNamed(ground, 'walls')]]
@@ -213,9 +240,10 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   });
   const covered = (x: number, z: number, y: number): boolean => y < waterLine + 0.12 || inCottage(x, z)
     || [...plan.letters, ...(plan.laterPlaces ?? []).flat(), ...(plan.tricky?.keepers ?? [])].some((at) => Math.hypot(x - at.x, z - at.z - LETTER_CLEARING_AHEAD) < LETTER_CLEARING)
+    || (plan.beyond?.pools.some(([px, pz, r]) => Math.hypot(x - px, z - pz) < r * 1.1 + 0.5) ?? false)
     || (plan.bare?.some((strip) => toStrip(x, z, strip.from, strip.to) < strip.width / 2 + 0.3) ?? false)
     || (house !== undefined && Math.abs(x - house.x) < house.halfWidth + 0.35 && Math.abs(z - house.z) < house.halfDepth + 0.35);
-  const tufts = scatterTufts(grass.geometry, covered, plan.evenGrass ? EVEN_RUG : RUG_RINGS);
+  const tufts = grasses.flatMap((each) => scatterTufts(each.geometry, covered, plan.evenGrass ? EVEN_RUG : RUG_RINGS));
   const rug = buildRug(meshNamed(tuftModel, 'grass').geometry, meshNamed(tuftModel, 'grass_far').geometry, tuftMaterial, tufts);
   drawAt(rug, DRAW.grass);
   scene.add(rug);
@@ -268,31 +296,53 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
 
   for (const id of plan.scenery ?? []) {
     const model = library.instantiate(id);
-    const material = applyGouache(model, {
+    const paint: GouacheOptions = {
       ...(id === 'gorgeFar' ? { ramp: [-0.2, 0.5], wash: 0.12 } : { ramp: [-0.1, 0.45] }),
       ...(air.hills && (id === 'gorgeFar' || id === 'lakeRocks') ? { deepen: air.hills } : {}),
-    });
-    if (id === 'gorgeRocks' || id === 'lakeRocks') {
+    };
+    const material = applyGouache(model, paint);
+    if (id === 'gorgeRocks' || id === 'lakeRocks' || id === 'northRocks') {
+      const leaf: GouacheOptions = { ramp: [-0.25, 0.6], ...(air.hills ? { deepen: air.hills } : {}) };
       const shrub = meshNamed(library.instantiate('shrub'), 'shrub').geometry;
-      growShrubs(model, shrub, applyGouache(library.instantiate('shrub'), { ramp: [-0.25, 0.6], ...(air.hills ? { deepen: air.hills } : {}) }));
-      // The rocks stop the camera; the unseen walls stop Chuck well before he touches them.
-      physics.addStatic({ id, shape: { kind: 'trimesh', ...worldTriangles(library.get(id).scene) }, position: { x: 0, y: 0, z: 0 }, layer: Layer.World, blocksCamera: true });
+      growShrubs(model, shrub, applyGouache(library.instantiate('shrub'), leaf));
+      // The rocks stop the camera; the unseen walls stop Chuck well before he touches them. At the falls he walks
+      // under and between them, where a camera pushed in would show nothing but rock: there they open instead.
+      const opens = id === 'northRocks';
+      if (opens) {
+        const from = new THREE.Vector3();
+        // Measured from a little way off him: he may well lean on a rock that hides nothing.
+        makeWay = openRocks(model, ARCH, paint, leaf, (eye, chuck) => physics.blocksWay(id, from.copy(eye).sub(chuck).setLength(OFF_HIM).add(chuck), eye, LEAFY));
+      }
+      physics.addStatic({ id, shape: { kind: 'trimesh', ...worldTriangles(library.get(id).scene) }, position: { x: 0, y: 0, z: 0 }, layer: Layer.World, blocksCamera: !opens });
     }
     material.name = id;
     letLive(enliven(id, model), model);
-    if (id !== 'gorgeWood') drawAt(model, id === 'gorgeFar' ? DRAW.far : DRAW.rocks);
+    if (id !== 'gorgeWood' && id !== 'northWood') drawAt(model, id === 'gorgeFar' ? DRAW.far : DRAW.rocks);
     scene.add(model);
   }
 
+  let parted = 0, parting = false, waterTime = 0;
   if (plan.water) {
-    const water = library.instantiate(plan.water);
     const material = new WaterMaterial();
-    water.traverse((node) => { if (node instanceof THREE.Mesh) node.material = material; });
-    drawAt(water, DRAW.water);
-    scene.add(water);
+    for (const id of [plan.water, ...(plan.beyond ? [plan.beyond.water] : [])]) {
+      const water = library.instantiate(id);
+      water.traverse((node) => { if (node instanceof THREE.Mesh) node.material = material; });
+      drawAt(water, DRAW.water);
+      scene.add(water);
+    }
     moving.push((time) => {
       material.time = time;
+      if (parting && plan.gate) {
+        parted = Math.min(1, parted + (time - waterTime) / PARTING);
+        material.part(parted * parted * (3 - 2 * parted), plan.gate.x, plan.gate.z + 4);
+      }
+      waterTime = time;
     });
+  }
+  if (plan.beyond) {
+    const petals = createPetals(plan.beyond.solids[0]);
+    scene.add(petals.points);
+    moving.push(petals.update);
   }
 
   if (plan.mist) {
@@ -424,29 +474,46 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
     annette = { view: her, bubble };
   }
 
-  let board: BuiltScene['board'] = null;
-  if (plan.board) {
-    const { x, z, yaw } = plan.board;
+  const boards = [plan.board, plan.beyond?.board].flatMap((at) => (at ? [at] : [])).map(({ x, z, yaw }, i): Vec3 => {
     const model = library.instantiate('communityBoard');
     applyGouache(model);
-    board = { x, y: groundY(x, z), z };
+    const board = { x, y: groundY(x, z), z };
     model.position.set(x, board.y, z);
     model.rotation.y = yaw * DEG;
     scene.add(model);
-    const solid = staticFromSpec('board', MODELS.communityBoard.collider, model, Layer.World, false);
+    const solid = staticFromSpec(`board ${i}`, MODELS.communityBoard.collider, model, Layer.World, false);
     if (solid) physics.addStatic(solid);
-  }
+    return board;
+  });
+
+  plan.beyond?.solids.forEach(({ x, z, radius }, i) => physics.addStatic({
+    id: `beyond ${i}`, layer: Layer.World, shape: { kind: 'cylinder', radius, height: 5 }, position: { x, y: groundY(x, z) + 2, z },
+  }));
 
   let gate: GateDoors | null = null;
   if (plan.gate) {
     const model = library.instantiate('gateDoors');
     applyGouache(model);
-    model.position.set(plan.gate.x, 0, plan.gate.z);
+    model.position.set(plan.gate.x, plan.gate.y, plan.gate.z);
     scene.add(model);
     gate = new GateDoors(model);
     physics.addStatic({
-      id: 'gate-doors', shape: { kind: 'box', halfExtents: [1.5, 1.5, 0.12] }, position: { x: plan.gate.x, y: 1.5, z: plan.gate.z }, layer: Layer.World,
+      id: 'gate-doors', shape: { kind: 'box', halfExtents: [1.5, 1.5, 0.12] }, position: { x: plan.gate.x, y: plan.gate.y + 1.5, z: plan.gate.z }, layer: Layer.World,
     });
+    // Nobody stands behind the water, where he could not be seen, before it parts.
+    if (plan.beyond) physics.addStatic({
+      id: 'falls', shape: { kind: 'box', halfExtents: [1.6, 1.5, 0.15] }, position: { x: plan.gate.x, y: plan.gate.y + 1.5, z: plan.gate.z + 2.9 }, layer: Layer.World,
+    });
+  }
+  let redGate: GateDoors | null = null;
+  if (plan.beyond) {
+    const { x, y, z } = plan.beyond.gate;
+    const model = library.instantiate('redGate');
+    applyGouache(model, { ramp: [-0.1, 0.45] });
+    model.position.set(x, y - 0.1, z);
+    scene.add(model);
+    redGate = new GateDoors(model);
+    physics.addStatic({ id: 'red-gate', shape: { kind: 'box', halfExtents: [1.6, 1.5, 0.15] }, position: { x, y: y + 1.5, z }, layer: Layer.World });
   }
 
   const takeAway = (id: string): void => {
@@ -486,7 +553,12 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
   if (flies) scene.add(flies.points);
 
   return {
-    annette, board, gate, keepers, bells, takeAway, setOut,
+    annette, boards, gate, redGate, keepers,
+    partFalls: (atOnce = false) => {
+      parting = true;
+      if (atOnce) parted = 1;
+    },
+    bells, takeAway, setOut,
     setSky: (cycle, time, chuckAt) => {
       const { look } = cycle;
       NIGHT.uNight.value = look.night;
@@ -499,7 +571,8 @@ export function buildScene(options: { plan: ScenePlan; scene: THREE.Scene; libra
       flies?.update(time, look.night);
     },
     daylight, player: { body: physics.createCharacter(start), view: kids[0] }, kids, turntable, blocks, tuftCount: tufts.length,
-    clearView: (eye) => {
+    clearView: (eye, chuck, dt) => {
+      makeWay?.(eye, chuck, dt);
       for (const { box, model, material } of tall) {
         if (box.isEmpty()) box.setFromObject(model).expandByScalar(0.8);
         // Only out of the picture: its shadow stays where it is.

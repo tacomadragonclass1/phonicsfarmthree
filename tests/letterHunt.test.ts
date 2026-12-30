@@ -43,6 +43,20 @@ describe('LetterHunt', () => {
     expect(g.held()?.letter).toBe('s');
   });
 
+  it('takes the right letter from a pile at her feet without his walking off first', () => {
+    const g = play(['a', 's']);
+    g.hunt.begin();
+    g.hold('s');
+    g.hunt.step(0.1, near);
+    expect(g.said[1]).toEqual(['s', 'ask', 'a']);
+    g.hold(null);
+    g.hunt.step(0.1, near);
+    expect(g.said).toHaveLength(2);
+    g.hold('a');
+    g.hunt.step(0.1, near);
+    expect(g.said[2]).toEqual(['good', 'ask', 's']);
+  });
+
   it('is not cut off by an eager second press, and still answers once she has finished', () => {
     const g = play(['a']);
     g.hunt.begin();
@@ -80,6 +94,18 @@ describe('LetterHunt', () => {
     g.hunt.begin();
     expect(g.hunt.annette.position.x).toBe(0);
     expect(g.hunt.wanted).toBe('a');
+  });
+
+  it('goes on somewhere else when she has moved', () => {
+    const g = play(['a']);
+    g.hunt.moveTo([{ x: 40, z: -5 }, { x: 44, z: -5 }]);
+    g.hunt.begin();
+    expect(g.hunt.annette.position).toMatchObject({ x: 40, z: -5 });
+    g.hold('a');
+    g.hunt.annette.activate();
+    g.hunt.lead();
+    for (let i = 0; i < 60; i++) g.hunt.step(0.1, g.hunt.annette.position);
+    expect(g.hunt.annette.position.x).toBe(44);
   });
 
   it('has asked in at least five different ways before any comes round again', () => {

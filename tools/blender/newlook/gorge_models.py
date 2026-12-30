@@ -7,6 +7,7 @@ from mathutils import Matrix, Vector, noise
 import gorge
 import gouache as g
 import make_models as mm
+import north
 import palette as c
 from gouache import Paint, Part
 from make_models import OUT, T, prism, rot, smooth
@@ -46,7 +47,8 @@ def growing(low, high, size, outer, growth=1.5):
 
 class Valley:
     xs = growing(-26, 33, 0.55, 10)
-    zs = growing(-29, 37, 0.55, 10)
+    # Its northern edge is where the land of the falls takes over.
+    zs = [north.SEAM + 0.5 * i for i in range(4)] + [z for z in growing(-29, 37, 0.55, 10) if z >= -29]
     distance = staticmethod(gorge.low_paths)
     height = staticmethod(gorge.ground)
     lip_step = 0.17
@@ -142,7 +144,7 @@ def floor():
     b = gorge.PLAN['bounds']
     span = lambda lo, hi, size: [lo + size * i for i in range(int((hi - lo) / size) + 2)]  # noqa: E731
     part = sheet(span(b['west'] - 1, b['east'] + 1, 0.5), span(b['north'] - 1, b['south'] + 1, 0.5),
-                 lambda x, z: min(gorge.low(x, z), max(abs(x - gorge.GATE['x']) - 2, abs(z - gorge.GATE['z']) - 3)) < 0.6, lifted)
+                 lambda x, z: gorge.low(x, z) < 0.6, lifted)
     for tower in gorge.TOWERS:
         grid = span(-7, 7, 0.5)
         part.join(sheet([tower.tx + v for v in grid], [tower.tz + v for v in grid],
@@ -157,7 +159,12 @@ def floor():
     return part
 
 
-def walls(b=gorge.PLAN['bounds'], walkable=gorge.walkable):
+def everywhere(x, z):
+    """The village and the land of the falls are one place: the bridge leaves the village through its fence."""
+    return min(max(gorge.walkable(x, z), north.shut(x, z)), north.walkable(x, z))
+
+
+def walls(b=gorge.PLAN['bounds'], walkable=gorge.walkable, top=15):
     """An unseen fence along the edge of everywhere he can walk, so nobody falls off a cliff or into the river."""
     size = 0.25
     nx, nz = int((b['east'] - b['west'] + 2) / size), int((b['south'] - b['north'] + 2) / size)
@@ -175,7 +182,7 @@ def walls(b=gorge.PLAN['bounds'], walkable=gorge.walkable):
                     t = u / (u - v)
                     cuts.append((xs[a] + (xs[q] - xs[a]) * t, zs[p] + (zs[r] - zs[p]) * t))
             for a, q in zip(cuts[::2], cuts[1::2]):
-                part.add([at(a[0], -2, a[1]), at(q[0], -2, q[1]), at(q[0], 15, q[1]), at(a[0], 15, a[1])], [UP] * 4, [PLAIN] * 4, [(0, 1, 2, 3)])
+                part.add([at(a[0], -2, a[1]), at(q[0], -2, q[1]), at(q[0], top, q[1]), at(a[0], top, a[1])], [UP] * 4, [PLAIN] * 4, [(0, 1, 2, 3)])
     return part
 
 
@@ -188,7 +195,7 @@ def gorge_land():
     for name, part in zip(('path', 'grass_base', 'grass_rim'), whole):
         g.to_object(name, part, m)
     g.to_object('floor', floor(), m)
-    g.to_object('walls', walls(), m)
+    g.to_object('walls', walls(walkable=everywhere), m)
     save('gorge_land')
 
 
@@ -207,8 +214,8 @@ def rock_paint(p, n, seed, shaded=False):
     return fur.blend(stone, bare)
 
 
-def tower_mesh(tower, segments, step, seeds=None, rng=None, detail=1.0, ways=True):
-    """`ways`: leave room for the gorge's own boardwalk, bridge, grotto and slide."""
+def tower_mesh(tower, segments, step, seeds=None, rng=None, detail=1.0, ways=True, carve=gorge.carve):
+    """`ways`: leave room for the gorge's own boardwalk, bridge and slide. `carve`: where there must be no rock at all."""
     part = Part()
     rings = max(6, round((tower.height + 1.5) / step))
     ys = [-1.5 + (tower.height + 1.5) * k / rings for k in range(rings + 1)]
@@ -223,8 +230,8 @@ def tower_mesh(tower, segments, step, seeds=None, rng=None, detail=1.0, ways=Tru
             a = 2 * math.pi * i / segments
             r = tower.radius(a, y)
             whole = r
-            if seeds is not None and ways:
-                while r > 0.4 and gorge.carve(cx + r * math.cos(a), cz + r * math.sin(a), y):
+            if seeds is not None and carve:
+                while r > 0.4 and carve(cx + r * math.cos(a), cz + r * math.sin(a), y):
                     r -= 0.1
             row.append(at(cx + r * math.cos(a), y, cz + r * math.sin(a)))
             marks.append(whole - r > 0.05)
@@ -257,11 +264,9 @@ def tower_mesh(tower, segments, step, seeds=None, rng=None, detail=1.0, ways=Tru
             if n.dot(out) < 0 and n.z < 0.2:
                 n = -n
             carved = cut[k][i] and cut[k + 1][i] and cut[k][j]
-            in_cave = carved and abs(mid.x - gorge.GATE['x']) < 2.4 and mid.z < gorge.GATE['height'] + 0.4 and abs(mid.y + gorge.GATE['z']) < 4
             spots = ((k, j), (k, i), (k + 1, i), (k + 1, j))
-            dark = [rock_paint(mid, n, tower.seed, True)] * 4
             part.add(quad, [(n * 0.35 + round_n[a][b] * 0.65).normalized() for a, b in spots],
-                     dark if in_cave else [paints[a][b] for a, b in spots], [(0, 1, 2, 3)])
+                     [paints[a][b] for a, b in spots], [(0, 1, 2, 3)])
             # Bare stone is pale; nothing grows there.
             if seeds is None or carved or paints[k][i].sun[2] > 0.2 or mid.z < 0.1 or mid.z > tower.height - 0.4:
                 continue
@@ -293,38 +298,6 @@ def tower_mesh(tower, segments, step, seeds=None, rng=None, detail=1.0, ways=Tru
     return part
 
 
-def falls_mouth(rng):
-    """Great stones stacked round a dark cleft, so the waterfall comes out of the mountain."""
-    f = gorge.PLAN['falls']
-    x0, lip, z0 = f['x'], f['top'], f['z'] - 2.4
-    p = Part()
-    # The cleft itself: shadow, whatever the light does.
-    dark = Paint('#33504f', '#294443')
-    arch = [(-1.7, 0)] + [(1.7 * math.cos(math.pi * i / 10), 0.5 + 1.75 * math.sin(math.pi * i / 10)) for i in range(11)] + [(-1.7, 0)]
-    arch = [(1.7, -0.6)] + arch[1:-1] + [(-1.7, -0.6)]
-    p.join(prism(arch, -0.1, 0.4, dark, 0), T(at(x0, lip, z0 - 0.15)))
-    # x, y, z from the lip's middle; half sizes. Jaws first, then the brow, then steps down each side.
-    stones_ = [(-2.75, -1.0, 0.7, 1.75, 1.7, 2.6), (2.85, -0.7, 0.6, 1.85, 1.8, 2.9),
-               (-1.7, 1.75, 0.8, 1.7, 1.5, 0.95), (1.1, 2.15, 1.0, 2.2, 1.6, 1.0), (-0.5, 3.1, -0.1, 2.5, 1.7, 1.2),
-               (-4.4, 1.4, -1.4, 1.9, 1.6, 2.3), (4.7, 1.9, -1.6, 1.9, 1.6, 2.1),
-               (-3.3, -5.2, 0.5, 1.7, 1.6, 2.6), (3.2, -5.6, 0.7, 1.6, 1.6, 2.3), (4.7, -4.2, -0.2, 1.7, 1.5, 3.0),
-               (0.55, -0.35, 1.2, 0.5, 0.6, 0.55),
-               (-2.4, -7.9, 2.9, 1.1, 0.8, 0.85), (2.9, -7.9, 3.0, 1.3, 1.0, 1.1), (-1.5, -8.15, 3.9, 0.6, 0.5, 0.5), (1.5, -8.15, 4.2, 0.5, 0.45, 0.42)]
-    for i, (x, y, z, sx, sy, sz) in enumerate(stones_):
-        stone = mm.boulder(rng, (sx, sy, sz), 26, 0)
-        place = T(at(x0 + x, lip + y, z0 + z)) @ rot('Z', rng.uniform(-30, 30)) @ rot('Y', rng.uniform(-14, 14))
-        # boulder() is a half stone standing on the ground; its mirror image fills in below.
-        under = Part().join(stone, Matrix.Diagonal((1, 1, -0.8, 1)))
-        for half in (stone, under):
-            part = Part().join(half, place)
-            wet = i >= 10
-            base = c.LIME_DARK if wet else c.LIME.blend(c.LIME_DARK, 0.25 + 0.4 * rng.random()).blend(c.LIME_WARM, rng.random() * 0.5)
-            part.recolour(lambda v, n, _: base.times(0.86 + 0.16 * max(0, n.z) + 0.06 * math.sin(n.x * 9 + n.y * 7))
-                          .blend(c.FUR if n.y < 0.2 else c.FUR_DEEP, 0 if wet else 0.95 * smooth(0.34, 0.60, n.z)))
-            p.join(part)
-    return p
-
-
 def gorge_rocks():
     m = g.reset()
     rng = g.seeded(17)
@@ -334,7 +307,6 @@ def gorge_rocks():
         part = tower_mesh(tower, 72 if fine else 44, 0.45 if fine else 0.9, seeds, rng, 1.0 if fine else 0.6)
         g.to_object(f'rock {tower.name}', part, m)
         g.to_object(f'seeds {tower.name}', seeds, m)
-    g.to_object('rock falls mouth', falls_mouth(rng), m)
     save('gorge_rocks')
 
 
@@ -408,23 +380,6 @@ def gorge_water():
                 part.f.append(tuple(vertex(a, b) for a, b in corners))
     g.to_object('water', part, m)
 
-    f = gorge.PLAN['falls']
-    sheet_, columns, rows = Part(), 10, 12
-    for r in range(rows + 1):
-        v = r / rows
-        # Over the lip, then straight down, spreading.
-        y = f['top'] + 0.1 - (f['top'] - gorge.WATER) * v ** 1.5
-        z = f['z'] - 2.4 + 2.6 * math.sin(min(1, v * 2.2) * math.pi / 2)
-        for i in range(columns + 1):
-            u = i / columns - 0.5
-            foam = smooth(0.75, 1.0, v) + 0.3 * abs(math.sin(i * 2.7))
-            sheet_.add([at(f['x'] + u * f['width'] * (0.8 + 0.35 * v), y, z - 1.2 * u * u)], [Vector((0, -1, 0.3))],
-                       [Paint(g.mix(g.rgb('#a5ded3'), (1, 1, 1), min(1, foam)), (0, 0, 1))], [])
-    for r in range(rows):
-        for i in range(columns):
-            k = r * (columns + 1) + i
-            sheet_.f.append((k, k + columns + 1, k + columns + 2, k + 1))
-    g.to_object('falls', sheet_, m)
     save('gorge_water')
 
 
@@ -633,37 +588,11 @@ def slide(rng):
     return p
 
 
-def moon_gate(rng):
-    """A ring of old stones before a grotto, with something glowing inside."""
-    p = Part()
-    gate = gorge.GATE
-    y0 = 0.05
-    ring = T(at(gate['x'], y0 + 1.28, gate['z']))
-    n = 18
-    for i in range(n):
-        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 0.93) / n
-        r0, r1 = 1.36, 1.98 + rng.uniform(-0.05, 0.07)
-        outline = [(r0 * math.cos(a0), r0 * math.sin(a0)), (r1 * math.cos(a0), r1 * math.sin(a0)), (r1 * math.cos(a1), r1 * math.sin(a1)), (r0 * math.cos(a1), r0 * math.sin(a1))]
-        d = 0.42 + rng.uniform(-0.03, 0.05)
-        stone = c.LIME.blend(c.LIME_WARM, rng.random()).times(rng.uniform(0.9, 1.05))
-        # Moss on the crown.
-        p.join(prism(outline, -d, d, stone.blend(c.FUR, 0.6 * smooth(0.55, 0.95, math.sin(a0))), 0.04), ring)
-    for x, h, lean in ((-2.5, 2.3, 5), (2.55, 1.7, -7)):
-        p.join(g.box((0.62, 0.5, h), c.LIME.blend(c.LIME_DARK, 0.3), 0.06, taper=0.78), T(at(gate['x'] + x, -0.1, gate['z'] + 0.5)) @ rot('Y', lean) @ rot('Z', x * 9))
-    for i in range(9):
-        a = i * 2.4
-        x, z = gate['x'] + 0.98 * math.cos(a), gate['back'] + 0.45 + 0.25 * math.sin(a)
-        h = rng.uniform(0.5, 1.35)
-        glow = c.CRYSTAL.times(rng.uniform(0.85, 1.05)).lamp()
-        p.join(g.lathe([(0.10, 0), (0.15, h * 0.72), (0, h)], 6, [glow, c.CRYSTAL.edge(0.4).lamp()]), T(at(x, -0.05, z)) @ rot('Y', 16 * math.cos(a)) @ rot('X', -10))
-    return p
-
-
 def gorge_wood():
     m = g.reset()
     rng = g.seeded(23)
     for name, part in (('boardwalk', boardwalk(rng)), ('high bridge', high_bridge(rng)), ('footbridge', footbridge(rng)), ('stones', stones(rng)),
-                       ('slide', slide(rng)), ('moon gate', moon_gate(rng)),
+                       ('slide', slide(rng)),
                        ('raft', Part().join(raft(), T(at(9.3, gorge.WATER + 0.05, 19.6)) @ rot('Z', 24)))):
         g.to_object(name, part, m)
     save('gorge_wood')

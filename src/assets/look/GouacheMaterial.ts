@@ -20,6 +20,18 @@ export interface GouacheOptions {
   deepen?: THREE.ColorRepresentation;
   /** The model also has the colours it wore when new (`_fresh`, and `_rise`, each point's height): `renewed` brings them back from below. */
   weathered?: boolean;
+  /** Opens up round whoever `openTo` says it hides from the camera. For closed rock (`solid`), whose inside is never drawn, or for what grows on it. */
+  opens?: 'solid' | 'leaves';
+}
+
+/** Shared by everything that opens: the camera, and the one it must see. */
+const OPENING = { uEye: { value: new THREE.Vector3() }, uSubject: { value: new THREE.Vector3() }, uOpen: { value: 0 } };
+
+/** Where the camera is and whom it must see, for paint made with `opens`; `amount` is 0..1 of the way open. */
+export function openTo(eye: THREE.Vector3, subject: THREE.Vector3, amount: number): void {
+  OPENING.uOpen.value = amount;
+  OPENING.uEye.value.copy(eye);
+  OPENING.uSubject.value.copy(subject);
 }
 
 const VERTEX = /* glsl */ `
@@ -133,6 +145,21 @@ float sunVisible() {
     return 1.0;
   #endif
 }
+#ifdef OPENS
+uniform vec3 uEye; uniform vec3 uSubject; uniform float uMelted; uniform float uOpen;
+/** 1 where the rock may be drawn, 0 in a widening tunnel from the camera to just short of him; within: inside that tunnel's sides or not. */
+float standing(out bool within) {
+  vec3 way = uSubject - uEye, here = vWorld - uEye;
+  float along = dot(here, way) / dot(way, way);
+  float off = length(here - way * along);
+  float wide = mix(2.5, 5.5, clamp(along, 0.0, 1.0));
+  within = off < wide;
+  float open = (1.0 - smoothstep(wide - 1.2, wide, off)) * (1.0 - smoothstep(0.93, 0.98, along));
+  // Nothing below his feet can hide him, and a hole there would show that the rock is hollow.
+  open *= uOpen * step(uSubject.y - 0.9, vWorld.y);
+  return 1.0 - max(open, uMelted * step(uSubject.y + 0.1, vWorld.y));
+}
+#endif
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float blotch(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -141,6 +168,17 @@ float blotch(vec2 p) {
 }
 void main() {
   vec3 n = normalize(vNormalV);
+  #ifdef OPENS
+    bool within;
+    float left = standing(within);
+    #if OPENS == 1
+      // From inside, the rock is not there at all; through an opening, its far side is.
+      if (!(within && uOpen > 0.0) && dot(n, vViewV) < 0.0) discard;
+    #endif
+    // Melts in a fine even pattern, not in random dots.
+    float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (left <= grain) discard;
+  #endif
   float facing = 0.0;
   #if NUM_DIR_LIGHTS > 0
     facing = dot(n, directionalLights[0].direction);
@@ -203,16 +241,17 @@ export class GouacheMaterial extends THREE.ShaderMaterial {
           uDark: { value: 0 },
           uFaded: { value: 0 },
           uRenewed: { value: -10 },
+          uMelted: { value: 0 },
         },
       ]),
       lights: true,
       fog: true,
       vertexColors: true,
-      defines: options.weathered ? { WEATHERED: '' } : {},
+      defines: { ...(options.weathered ? { WEATHERED: '' } : {}), ...(options.opens ? { OPENS: options.opens === 'solid' ? 1 : 2 } : {}) },
       side: THREE.DoubleSide,
     });
     this.uniforms.uLowMist = LOW_MIST;
-    Object.assign(this.uniforms, NIGHT);
+    Object.assign(this.uniforms, NIGHT, OPENING);
     // Cards are single planes; both faces must block the sun.
     this.shadowSide = THREE.DoubleSide;
   }
@@ -224,6 +263,15 @@ export class GouacheMaterial extends THREE.ShaderMaterial {
 
   get dark(): number {
     return this.uniforms.uDark.value as number;
+  }
+
+  /** 0..1 of all of it above his feet gone, for a roof he is under. Only with `opens`. */
+  set melted(amount: number) {
+    this.uniforms.uMelted.value = amount;
+  }
+
+  get melted(): number {
+    return this.uniforms.uMelted.value as number;
   }
 
   /** Up to this height, metres, a weathered thing has its first colours back. */

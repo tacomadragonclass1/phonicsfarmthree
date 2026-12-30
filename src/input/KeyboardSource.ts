@@ -35,6 +35,8 @@ const CAMERA_KEYS: ReadonlyMap<string, number> = new Map<string, number>([
 ]);
 
 const ACTION_KEYS = new Set(['KeyE', 'Space']);
+/** Space does everything: the game hops only when there was nothing for the action to do. */
+const JUMP_KEY = 'Space';
 
 /** These scroll the page, so the game must swallow them. */
 const PREVENT_DEFAULT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
@@ -43,6 +45,7 @@ export class KeyboardSource implements InputSource {
   private readonly target: EventTargetLike<KeyboardEvents>;
   private readonly held = new Set<string>();
   private actionLatched = false;
+  private jumpLatched = false;
 
   constructor(target: EventTargetLike<KeyboardEvents>) {
     this.target = target;
@@ -55,7 +58,10 @@ export class KeyboardSource implements InputSource {
     if (PREVENT_DEFAULT.has(event.code)) event.preventDefault();
     // KeyE is the action and is never a camera key.
     if (ACTION_KEYS.has(event.code)) {
-      if (!event.repeat) this.actionLatched = true;
+      if (!event.repeat) {
+        this.actionLatched = true;
+        if (event.code === JUMP_KEY) this.jumpLatched = true;
+      }
       return;
     }
     this.held.add(event.code);
@@ -83,11 +89,16 @@ export class KeyboardSource implements InputSource {
       out.action = true;
       this.actionLatched = false;
     }
+    if (this.jumpLatched) {
+      out.jump = true;
+      this.jumpLatched = false;
+    }
   }
 
   release(): void {
     this.held.clear();
     this.actionLatched = false;
+    this.jumpLatched = false;
   }
 
   dispose(): void {

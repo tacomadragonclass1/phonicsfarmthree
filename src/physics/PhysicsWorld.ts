@@ -268,6 +268,17 @@ export class PhysicsWorld implements WorldQuery, CameraProbe, Disposable {
     return Math.min(1, Math.max(0, hit.time_of_impact));
   }
 
+  /** Whether this one thing stands anywhere in a round passage of `radius` between two points. */
+  blocksWay(id: string, from: Vec3, to: Vec3, radius: number): boolean {
+    const way = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+    if (Math.hypot(way.x, way.y, way.z) === 0) return false;
+    return this.world.castShape(
+      { ...from }, NO_ROTATION, way, new RAPIER.Ball(radius), 0, 1, true,
+      undefined, interactionGroups(ALL_LAYERS, ALL_LAYERS), undefined, undefined,
+      (collider) => this.idOf(collider.handle) === id,
+    ) !== null;
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;

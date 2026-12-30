@@ -36,12 +36,16 @@ export class LetterHunt {
   readonly annette: Activatable;
   yaw = 0;
   private readonly find: FindRules;
+  private path: readonly GuidePoint[];
   private guide: Guide;
   private bumpReady = true;
+  /** What was in his hands a step ago. */
+  private held: BlockState | null = null;
   private away = 0;
 
   constructor(private readonly options: LetterHuntOptions) {
     const { blocks, carried, sound, askKeys, praiseKeys, random, path } = options;
+    this.path = path;
     this.guide = this.newGuide();
     this.annette = {
       id: 'annette',
@@ -81,6 +85,12 @@ export class LetterHunt {
     this.guide.lead();
   }
 
+  /** From now on she waits somewhere else, and walks from there. */
+  moveTo(path: readonly GuidePoint[]): void {
+    this.path = path;
+    this.reset();
+  }
+
   /** She is home again and has asked for nothing yet. */
   reset(): void {
     this.find.reset();
@@ -99,6 +109,10 @@ export class LetterHunt {
     const { position } = this.annette;
     const gap = Math.hypot(chuck.x - position.x, chuck.z - position.z);
     this.yaw = gap < NOTICE && gap > 0 ? Math.atan2(chuck.x - position.x, chuck.z - position.z) : 0;
+    const held = this.options.carried();
+    // A letter fetched from a pile at her feet: he need not walk off first to give it to her.
+    if (held !== null && held !== this.held) this.bumpReady = true;
+    this.held = held;
     if (this.wanted === null) return;
 
     if (gap > BUMP_AGAIN) this.bumpReady = true;
@@ -130,7 +144,7 @@ export class LetterHunt {
   }
 
   private newGuide(): Guide {
-    return new Guide({ path: this.options.path, speed: WALK_SPEED, waitDistance: 7, resumeDistance: 4 });
+    return new Guide({ path: this.path, speed: WALK_SPEED, waitDistance: 7, resumeDistance: 4 });
   }
 }
 

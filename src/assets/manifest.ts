@@ -245,6 +245,41 @@ export const MODELS = {
     blocksCamera: false,
     castsShadow: true,
   },
+  northLand: {
+    url: 'assets/models/north_land.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: false,
+  },
+  northRocks: {
+    url: 'assets/models/north_rocks.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  northWater: {
+    url: 'assets/models/north_water.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: false,
+  },
+  northWood: {
+    url: 'assets/models/north_wood.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
+  redGate: {
+    url: 'assets/models/red_gate.glb',
+    clips: [],
+    collider: { kind: 'none' },
+    blocksCamera: false,
+    castsShadow: true,
+  },
   lakeLand: {
     url: 'assets/models/lake_land.glb',
     clips: [],
@@ -550,7 +585,7 @@ export const BOOK_LINES = {
   done: 'annette_book_sticker',
 } as const;
 /** What she says as a page is closed: every word found, or some left for later. */
-export const ROUND_LINES = { all: 'annette_round_all', later: 'annette_round_later' } as const;
+export const ROUND_LINES = { all: 'annette_round_all', later: 'annette_round_later', north: 'annette_round_north' } as const;
 /** What she says at the lake of tricky words. `step`, `ask`, `says` and `keep` come just before the word itself. */
 export const LAKE_LINES = {
   gate: 'annette_lake_gate',

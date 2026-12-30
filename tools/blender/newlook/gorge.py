@@ -99,18 +99,17 @@ MILL, COTTAGE = TOWERS
 def far_peaks():
     """Rows of peaks for the mist to fade: the same every build."""
     out = []
-    rows = [(-50, 9, 17, 25, 8.5), (-66, 11, 15, 32, 10), (-86, 13, 16, 40, 12)]
+    # Behind the great falls (north.json), and so tall that they show over its cliffs.
+    rows = [(-122, 9, 17, 38, 10), (-138, 11, 15, 46, 11.5), (-158, 13, 16, 58, 14)]
     for r, (z, count, gap, tall, wide) in enumerate(rows):
         for i in range(count):
             k = math.sin((i + 1) * 12.9898 + r * 78.233) * 43758.5453
             u, v = k - math.floor(k), (k * 7.13) - math.floor(k * 7.13)
             x = (i - (count - 1) / 2) * gap + (u - 0.5) * 9 + r * 3
-            # A gap up the middle, so the river seems to go on.
-            if abs(x - 1) < 5 and r < 2:
-                continue
             out.append({'name': f'far {r}.{i}', 'seed': 100 + r * 20 + i, 'height': tall * (0.55 + 0.5 * v), 'base': [x, z + (v - 0.5) * 8, wide * (0.62 + 0.45 * u)]})
     for i, (x, z, h, r) in enumerate([(-50, -24, 25, 9.5), (-56, 0, 20, 9), (-60, 24, 24, 10), (52, -22, 27, 10), (59, 28, 22, 9.5),
-                                      (-30, 62, 20, 10), (4, 74, 24, 10), (36, 58, 17, 9), (-52, 46, 22, 10), (58, 40, 22, 10)]):
+                                      (-30, 62, 20, 10), (4, 74, 24, 10), (36, 58, 17, 9), (-52, 46, 22, 10), (58, 40, 22, 10),
+                                      (-50, -52, 34, 10), (-54, -80, 42, 11), (52, -50, 31, 10), (55, -78, 40, 11), (-39, -28, 22, 7), (41, -28, 20, 7)]):
         out.append({'name': f'side {i}', 'seed': 200 + i, 'height': h, 'base': [x, z, r]})
     return [Tower(t, False) for t in out]
 
@@ -121,7 +120,6 @@ LEGS = pairs(WALK['points'])
 BRIDGE = PLAN['highBridge']
 FOOT = PLAN['footbridge']
 STONES = PLAN['stones']
-GATE = PLAN['gate']
 BLOCKED_FEET = PLAN['slideFoot']
 
 
@@ -166,8 +164,7 @@ def low(x, z):
 
 def crossings(x, z):
     d = along(x, z, FOOT['from'], FOOT['to'])[0] - FOOT['width'] / 2 + 0.2
-    d = min(d, along(x, z, STONES['from'], STONES['to'])[0] - STONES['width'] / 2)
-    return min(d, max(abs(x - GATE['x']) - GATE['width'] / 2 + 0.35, GATE['back'] + 0.5 - z, z - GATE['z'] - 1.5))
+    return min(d, along(x, z, STONES['from'], STONES['to'])[0] - STONES['width'] / 2)
 
 
 def cap_edge(tower, x, z):
@@ -219,12 +216,12 @@ def top_paths(tower):
 
 
 def carve(x, z, y):
-    """True where rock would stand in the way of someone on the boardwalk, or in the grotto."""
+    """True where rock would stand in the way of someone on the boardwalk."""
     for a, b in LEGS:
         s, t = along(x, z, a, b)
         if s < WALK_HALF + 0.34 and y > lerp(a[2], b[2], t) - 0.35:
             return True
-    return abs(x - GATE['x']) < GATE['width'] / 2 and z > GATE['back'] and y < GATE['height']
+    return False
 
 
 def slide_curve(steps=48):

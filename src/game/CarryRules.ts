@@ -34,7 +34,12 @@ interface Candidate {
  */
 const DROP_PROBE_HEIGHT = 0.4;
 const DROP_REST_CLEARANCE = 0.02;
+/** The foot of the box that must be clear is this much higher than the letter's own: a slope is not in the way. */
+const DROP_SLOPE = 0.3;
+/** On stairs and narrow bridges there is only room close by. */
+const DROP_DISTANCES = [PlayerTuning.dropDistance, 0.8];
 const DROP_LOOKDOWN_FROM = 0.15;
+const ROOM = { ...PlayerTuning.dropHalfExtents, y: PlayerTuning.dropHalfExtents.y - DROP_SLOPE / 2 };
 
 /** The focus is judged by kind + id, not object identity, so a rebuilt
  * FocusTarget for the same thing is not a change. */
@@ -154,17 +159,17 @@ export class CarryRules implements EventSource<CarryEvents> {
     const block = this.carriedBlock;
     if (block === null) return;
 
-    for (const degrees of PlayerTuning.dropAngles) {
+    for (const distance of DROP_DISTANCES) for (const degrees of PlayerTuning.dropAngles) {
       const direction = rotateY(this.heading.x, this.heading.z, (degrees * Math.PI) / 180);
-      const x = this.chuck.x + direction.x * PlayerTuning.dropDistance;
-      const z = this.chuck.z + direction.z * PlayerTuning.dropDistance;
+      const x = this.chuck.x + direction.x * distance;
+      const z = this.chuck.z + direction.z * distance;
 
       const ground = this.world.groundHeight(x, z, this.chuck.y + DROP_LOOKDOWN_FROM);
       if (ground === null) continue;
       const rest = ground + DROP_REST_CLEARANCE;
       const centre = { x, y: rest + DROP_PROBE_HEIGHT, z };
 
-      if (!this.world.isBoxClear(centre, PlayerTuning.dropHalfExtents, [block.id])) continue;
+      if (!this.world.isBoxClear({ x, y: centre.y + DROP_SLOPE / 2, z }, ROOM, [block.id])) continue;
 
       const from = { x: this.chuck.x, y: this.chuck.y + DROP_PROBE_HEIGHT, z: this.chuck.z };
       if (!this.world.canReach(from, centre, [block.id])) continue;

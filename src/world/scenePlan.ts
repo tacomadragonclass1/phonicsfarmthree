@@ -4,6 +4,7 @@ import type { Atmosphere } from '../assets/look/Daylight';
 import type { MistBank } from '../assets/look/mist';
 import type { CutawayShot, FlightStop } from '../camera/Cutaway';
 import type { CloseUpShot } from '../camera/FollowCameraRig';
+import type { PlaceView } from '../camera/viewField';
 
 export interface Placement {
   id: string;
@@ -80,6 +81,26 @@ export interface KeeperSpot { x: number; z: number; yaw: number }
 /** The keepers of the tricky words' scrolls. */
 export interface TrickyPlan { keepers: readonly KeeperSpot[] }
 
+/** The second half of a place, behind a gate that stays shut for the first round of letters. */
+export interface BeyondPlan {
+  ground: ModelId;
+  water: ModelId;
+  /** Pools, x z radius: no grass grows in them. */
+  pools: readonly (readonly number[])[];
+  gate: { x: number; y: number; z: number };
+  /** Annette's walk there, as in `annette`, and the board with the book. */
+  annette: readonly { x: number; z: number }[];
+  board: { x: number; z: number; yaw: number };
+  /** Where he stands when he comes straight here. */
+  start: { x: number; z: number; yaw: number };
+  /** Upright round shapes to bump into: trunk, tower. */
+  solids: readonly { x: number; z: number; radius: number }[];
+  /** Flown as the gate opens; it swings at the first stop. The last shows Annette in her new place. */
+  flight: readonly FlightStop[];
+  /** How the camera stands as he walks about there; past `begins`, metres south, it is as everywhere else. */
+  views: { begins: number; places: readonly PlaceView[] };
+}
+
 /** One playable place, as plain data. */
 export interface ScenePlan {
   ground: ModelId;
@@ -116,10 +137,11 @@ export interface ScenePlan {
   lookouts?: readonly Lookout[];
   /** Annette's walk: she waits at its first point and leads the way to its last. */
   annette?: readonly { x: number; z: number }[];
-  /** Doors that stay shut until every letter is home. */
   /** Flown once on arriving, to show the place. */
   tour?: readonly FlightStop[];
-  gate?: { x: number; z: number; shot: CutawayShot };
+  /** Doors that stay shut until every letter is home, behind a waterfall that parts for them. */
+  gate?: { x: number; y: number; z: number; shot: CutawayShot };
+  beyond?: BeyondPlan;
   tricky?: TrickyPlan;
   crossing?: CrossingPlan;
   /** A round door standing open: the way back to the village. */
@@ -139,6 +161,7 @@ export function modelsOf(plan: ScenePlan): ModelId[] {
   if (plan.annette) ids.add('annette').add('bubble').add('turntable');
   if (plan.tricky) ids.add('keeper').add('scroll').add('trickyWords');
   if (plan.crossing) ids.add('wordStone').add('trickyWords').add('lockPost').add('lever').add('lakeDragon').add('keeper');
+  if (plan.beyond) ids.add(plan.beyond.ground).add(plan.beyond.water).add('redGate');
   if (plan.board) ids.add('communityBoard');
   if (plan.gate) ids.add('gateDoors');
   if (plan.distantTrees.length) ids.add('tree');

@@ -17,13 +17,8 @@
     { "name": "west tooth", "seed": 32, "height": 12, "base": [-26.5, 6, 5] },
     { "name": "west stump", "seed": 33, "height": 7, "base": [-26, 17, 4.6] },
     { "name": "east peak", "seed": 41, "height": 13, "base": [34.5, 9, 6] },
-    { "name": "falls west", "seed": 51, "height": 18, "base": [-9.6, -33, 7.4] },
-    { "name": "falls east", "seed": 52, "height": 21, "base": [8.6, -34, 8] },
-    { "name": "north tooth", "seed": 61, "height": 14, "base": [22, -26, 5.4] },
-    { "name": "north-west tooth", "seed": 62, "height": 15, "base": [-23, -25, 5.6] },
-    { "name": "falls lip", "seed": 53, "height": 15.5, "base": [-0.4, -38.2, 7.6] }
+    { "name": "north-west tooth", "seed": 62, "height": 15, "base": [-23, -25, 5.6] }
   ],
-  "falls": { "x": -1, "z": -28.5, "top": 7.6, "width": 3.2 },
   "paths": [
     { "width": 2.0, "points": [[-8, 18], [-7.2, 12.5], [-4.2, 8.6], [0.6, 6.2]] },
     { "width": 1.6, "points": [[-7.2, 12.5], [-8.6, 7.2], [-6.6, 2.2]] },
@@ -34,7 +29,7 @@
   "clearings": [
     { "name": "Annette's circle", "x": -8, "z": 18, "radius": 2.5 },
     { "name": "copse clearing", "x": 18.8, "z": 13, "radius": 1.7 },
-    { "name": "moon gate", "x": 23, "z": -1.4, "radius": 1.6 }
+    { "name": "far clearing", "x": 23, "z": -1.4, "radius": 1.6 }
   ],
   "tops": {
     "Mill Rock": { "width": 1.5, "points": [[-15.4, -5.4], [-14.2, -8.6], [-11, -10.6], [-6, -11]] },
@@ -47,10 +42,9 @@
   "highBridge": { "width": 2.1, "from": [-8.0, -11, 10.08], "to": [6.4, -11.4, 11.08], "sag": 0.9 },
   "footbridge": { "width": 2.5, "from": [0.9, 6.1], "to": [8.4, 6.0], "rise": 0.95 },
   "stones": { "width": 1.6, "from": [-0.4, 19.7], "to": [5.4, 19.4], "y": -0.1 },
-  "gate": { "x": 23, "z": -2.7, "back": -5.2, "width": 2.5, "height": 2.7 },
   "slide": [[13.2, -8.9, 11.0], [14.6, -6.6, 9.8], [15.4, -3.2, 7.4], [14, -0.2, 5.0], [11.9, 1.6, 2.7], [10.9, 4.0, 0.7], [10.7, 5.2, 0.1]],
   "slideFoot": { "from": [12.4, 1.2], "to": [10.9, 4.0], "width": 1.3 },
   "lanternStrings": [[[-10.4, 14.6], [-5.6, 14.9]], [[-9.4, 10.4], [-4.2, 11.0]], [[-3.4, 5.6], [-1.6, 9.6]]],
   "hut": { "x": 10.8, "z": -14.6, "halfWidth": 2.4, "halfDepth": 1.9, "door": [-1.45, -0.15] },
-  "windmill": { "x": -13.2, "z": -13.9, "radius": 1.7 }
+  "windmill": { "x": -15.1, "z": -11.8, "radius": 1.7 }
 }

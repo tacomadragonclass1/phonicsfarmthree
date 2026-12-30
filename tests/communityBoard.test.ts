@@ -78,8 +78,8 @@ describe('WordList', () => {
 });
 
 describe('the community board', () => {
-  it('stands a short walk from Annette in both places', () => {
-    for (const { board, annette } of [GORGE, LAKE]) {
+  it('stands a short walk from Annette wherever she is', () => {
+    for (const { board, annette } of [GORGE, GORGE.beyond, LAKE].flatMap((place) => place ?? [])) {
       const gap = Math.hypot((board?.x ?? 99) - (annette?.[0].x ?? 0), (board?.z ?? 99) - (annette?.[0].z ?? 0));
       expect(gap).toBeGreaterThan(2.5);
       expect(gap).toBeLessThan(6);

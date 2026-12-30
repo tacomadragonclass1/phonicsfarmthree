@@ -303,9 +303,12 @@ describe('CarryRules drop', () => {
 
     const boxCall = world.calls.box[0];
     expect(boxCall.center.x).toBe(0);
-    expect(boxCall.center.y).toBeCloseTo(0.02 + 0.4, 10); // rest + probe height
+    // The letter's whole height but its foot, which may stand against a slope.
+    const { x: halfX, y: halfY, z: halfZ } = PlayerTuning.dropHalfExtents;
+    expect(boxCall.center.y + boxCall.halfExtents.y).toBeCloseTo(0.02 + 0.4 + halfY, 10);
+    expect(boxCall.center.y - boxCall.halfExtents.y).toBeCloseTo(0.02 + 0.4 - halfY + 0.3, 10);
     expect(boxCall.center.z).toBe(PlayerTuning.dropDistance);
-    expect(boxCall.halfExtents).toEqual(PlayerTuning.dropHalfExtents);
+    expect([boxCall.halfExtents.x, boxCall.halfExtents.z]).toEqual([halfX, halfZ]);
     expect(boxCall.ignoreIds).toEqual(['b1']);
 
     // The second reach call is the focus recomputed after the drop.

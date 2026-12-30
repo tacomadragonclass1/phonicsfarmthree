@@ -137,6 +137,19 @@ describe('KeyboardSource', () => {
     expect(out.action).toBe(false);
   });
 
+  it('Space is both the action and the jump, once a press; E only the action', () => {
+    const { source, target, out } = setup();
+    target.dispatch('keydown', keyEvent('Space'));
+    sample(source, out);
+    expect([out.action, out.jump]).toEqual([true, true]);
+    target.dispatch('keydown', keyEvent('Space', true));
+    sample(source, out);
+    expect([out.action, out.jump]).toEqual([false, false]);
+    target.dispatch('keydown', keyEvent('KeyE'));
+    sample(source, out);
+    expect([out.action, out.jump]).toEqual([true, false]);
+  });
+
   it('ignores auto-repeat', () => {
     const { source, target, out } = setup();
     target.dispatch('keydown', keyEvent('KeyE', true));

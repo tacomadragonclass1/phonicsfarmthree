@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import gorge from '../src/world/gorge.json';
+import north from '../src/world/north.json';
 import { GORGE } from '../src/world/gorgeScene';
 import { modelsOf } from '../src/world/scenePlan';
 import { SlideRide } from '../src/world/SlideRide';
@@ -66,9 +67,18 @@ describe('the gorge plan', () => {
     });
   });
 
+  it('never lets a letter block one of the narrow ways at the falls', () => {
+    for (const { x, z } of (GORGE.laterPlaces ?? []).flat()) {
+      if (north.discs.some(([a, b, r]) => Math.hypot(x - a, z - b) < r)) continue;
+      for (const [name, { half, points }] of Object.entries(north.ways)) for (let i = 1; i < points.length; i++) {
+        expect(toLine(x, z, points[i - 1], points[i]), `${x},${z} on ${name}`).toBeGreaterThan(half + 0.75);
+      }
+    }
+  });
+
   it('loads what it uses and nothing from the test scene', () => {
     const ids = modelsOf(GORGE);
-    expect(ids).toEqual(expect.arrayContaining(['chuck', 'gorgeLand', 'gorgeRocks', 'gorgeWater', 'hut', 'windmill', 'shrub', 'blockP', 'blockE', 'communityBoard']));
+    expect(ids).toEqual(expect.arrayContaining(['chuck', 'gorgeLand', 'gorgeRocks', 'gorgeWater', 'northLand', 'northWater', 'redGate', 'hut', 'windmill', 'shrub', 'blockP', 'blockE', 'communityBoard']));
     expect(ids).not.toContain('ground');
     expect(ids).not.toContain('dressing');
   });
