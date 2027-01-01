@@ -72,15 +72,19 @@ describe('sitting on the slide', () => {
     model.add(leg);
     const still = (name: string): [string, THREE.AnimationClip] => [name, new THREE.AnimationClip(name, 1, [])];
     const view = new CharacterView({ model, clips: new Map([still('idle'), still('walk')]) });
+    const held = view.carryAnchor.position.y;
     view.setSitting(true, 0.5);
     run(1, () => view.update(FRAME));
     expect(model.position.y).toBeCloseTo(-0.3, 2);
     expect(leg.rotation.x).toBeCloseTo(-1.15, 2);
+    // What he holds comes down at least as far, or it would be in his face.
+    expect(view.carryAnchor.position.y).toBeLessThan(held - 0.3);
     expect(view.root.rotation.x).toBeCloseTo(0.15, 2);
     view.setSitting(false);
     run(1, () => view.update(FRAME));
     expect(model.position.y).toBeCloseTo(0, 2);
     expect(leg.rotation.x).toBeCloseTo(0, 2);
+    expect(view.carryAnchor.position.y).toBeCloseTo(held, 2);
     expect(view.root.rotation.x).toBeCloseTo(0, 2);
   });
 });

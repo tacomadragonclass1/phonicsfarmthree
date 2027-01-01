@@ -2,8 +2,8 @@ import type { SoundPlayer, Unsubscribe } from '../core/contracts';
 import { isVowel, wordKey, type LetterRound } from './letterRounds';
 
 /** Seconds without a move before she offers help, and sooner once he has missed twice. */
-const IDLE_HELP = 22;
-const STUCK_HELP = 7;
+const IDLE_HELP = 10;
+const STUCK_HELP = 4;
 const MISSES_STUCK = 2;
 const BOXES = 3;
 

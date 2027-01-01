@@ -93,10 +93,10 @@ describe('WordBook', () => {
 
   it('shows a letter more of a missing word each time he is stuck', () => {
     const b = open();
-    b.book.step(23);
+    b.book.step(11);
     expect(b.book.hint).toBe('m');
     b.quiet();
-    b.book.step(23);
+    b.book.step(11);
     expect(b.book.hint).toBe('ma');
   });
 });

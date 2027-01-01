@@ -3,6 +3,7 @@ import { trickyWords } from '../game/trickyWords';
 import type { WordList } from '../game/WordList';
 import { bookButtons, drawButtons, type BookButton } from './bookButtons';
 import { make } from './drag';
+import { writeOut } from './pencil';
 
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13.2 9.4 18.4 20 6"/></svg>';
 const MARKS: Record<NoteLine['state'], string> = { empty: '', written: '', right: CHECK };
@@ -72,11 +73,13 @@ export class NotebookView implements Notebook {
     lines.forEach(({ word, state }, i) => {
       const row = this.rows[i];
       if (row.state === state) return;
+      const isNew = row.state === 'empty' && state === 'written';
       row.state = state;
       row.word.replaceChildren();
       // With its bars, as on the scrolls and the stones: this font's bare I looks like an l.
       if (state !== 'empty') make('span', word === 'I' ? 'has-bars' : '', row.word).textContent = word;
       row.word.className = `note-word is-${state}`;
+      if (isNew) writeOut(row.word, row.word.children[0] as HTMLElement);
       row.box.className = `note-box is-${state}`;
       row.box.innerHTML = MARKS[state];
     });

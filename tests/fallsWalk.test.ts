@@ -36,8 +36,12 @@ describe('the way to the great falls', () => {
   it('goes over the water everywhere, up to the tree and the pagoda, and behind the falls once they part', async () => {
     const { physics, body } = await playable(GORGE, false);
     const from = [-10.2, -70.2];
-    expect(walk(physics, body, [from, [-8.9, -67.4], [-9, -65], [-11.8, -61], [-11.6, -57.6], ...ways.trail.points, [15, -53], [13, -46], [7.6, -42]]), 'the stones').toBeNull();
-    expect(walk(physics, body, [from, ...ways.hops.points, ...ways.planks.points, ...ways['sky bridge'].points, [16.6, -62], [18.4, -60.4]]), 'the tree and the pagoda').toBeNull();
+    expect(walk(physics, body, [from, [-8.9, -67.4], [-9, -65], [-7.6, -57.4], ...ways.trail.points, [8.6, -52], [7.6, -47.4], ...[...ways['low trail'].points].reverse(), [-7.4, -49], [-7.6, -57.4]]), 'the stones and the meadows').toBeNull();
+    expect(walk(physics, body, [from, ...ways.hops.points, ...ways.planks.points, ...ways['sky bridge'].points, [17.6, -72.4], [20.4, -71]]), 'the tree and the pagoda').toBeNull();
+    const top = north.slide[0], foot = north.slide[north.slide.length - 1];
+    expect(Math.hypot(body.position.x - top[0], body.position.z - top[1]), 'the top of the slide').toBeLessThan(0.75);
+    expect(groundFromSky(physics, foot[0], foot[1])).toBeCloseTo(foot[2], 0);
+    expect(walk(physics, body, [foot, [11.6, -46.6], [7.6, -47.4], [7, -57.2], [-3.4, -57.2], [-9, -65], [-8.9, -67.4], from]), 'from the foot of the slide to Annette').toBeNull();
     const last = [from, [-11, -76.6], ...ways['falls stones'].points, [0, -85.4]];
     expect(walk(physics, body, last)).toMatch(/at -?0\.\d, 4\.\d, -80/);
     physics.setEnabled('falls', false);

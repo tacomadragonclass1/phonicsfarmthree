@@ -24,6 +24,9 @@ const LEAN = 0.3;
 const SIT_RATE = 12;
 /** Half a thigh: how high the hips are when he sits on the ground. */
 const SEAT = 0.1;
+/** What he carries comes down with him when he sits, and then this much further, into his lap and clear of his chin: metres down and forward. */
+const LAP_DOWN = 0.14;
+const LAP_OUT = 0.1;
 /** Something long under his right arm: the arm held a little out over it. */
 const TUCK_POSE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.35, 0, -0.5));
 /** Below the shoulder and a little outside it, in shares of the shoulder's own place. */
@@ -54,6 +57,8 @@ export class CharacterView implements Updatable, Disposable {
   readonly root = new THREE.Group();
   /** Where a carried block hangs: hands, a little ahead of the chest. */
   readonly carryAnchor = new THREE.Object3D();
+  /** Where that is while he stands. */
+  private readonly carryAt = new THREE.Vector3();
   /** Where a scroll goes under his arm, lying fore and aft. */
   readonly tuckAnchor = new THREE.Object3D();
   /** Public so tests can read blend weights without reaching into privates. */
@@ -109,7 +114,8 @@ export class CharacterView implements Updatable, Disposable {
     this.root.rotation.order = 'YXZ';
     this.carryAnchor.name = 'CarryAnchor';
     const offset = options.carryOffset ?? DEFAULT_CARRY_OFFSET;
-    this.carryAnchor.position.set(offset[0], offset[1], offset[2]);
+    this.carryAt.set(offset[0], offset[1], offset[2]);
+    this.carryAnchor.position.copy(this.carryAt);
     this.model = options.model;
     this.root.add(options.model);
     this.root.add(this.carryAnchor);
@@ -227,7 +233,9 @@ export class CharacterView implements Updatable, Disposable {
     this.cheerLeft = this.flailing ? 0 : Math.max(0, this.cheerLeft - frameDt);
     const cheer = 1 - this.cheerLeft / CHEER_SECONDS;
     this.model.position.y = this.cheerLeft > 0 ? CHEER_HOP * Math.abs(Math.sin(2 * Math.PI * cheer)) : 0;
-    this.model.position.y -= this.seated * (this.hip - SEAT);
+    const drop = this.seated * (this.hip - SEAT);
+    this.model.position.y -= drop;
+    this.carryAnchor.position.set(this.carryAt.x, this.carryAt.y - drop - this.seated * LAP_DOWN, this.carryAt.z + this.seated * LAP_OUT);
     if (this.cheerLeft > 0) {
       const raise = Math.min(1, 6 * cheer, 6 * (1 - cheer));
       for (const arm of this.arms) arm.quaternion.slerp(CHEER_POSE, raise);

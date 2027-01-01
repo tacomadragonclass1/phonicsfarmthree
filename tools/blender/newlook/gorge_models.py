@@ -558,9 +558,9 @@ def raft():
     return p
 
 
-def slide(rng):
+def slide(rng, curve=None, foot=foot_of):
     p = Part()
-    pts = [Vector((q.x, -q.y, q.z)) for q in gorge.slide_curve()]
+    pts = [Vector((q.x, -q.y, q.z)) for q in curve or gorge.slide_curve()]
     section = [(-0.62, 0.42), (-0.50, 0.08), (-0.22, -0.06), (0.22, -0.06), (0.50, 0.08), (0.62, 0.42)]
     rings = []
     for i, q in enumerate(pts):
@@ -582,8 +582,7 @@ def slide(rng):
         q, m = pts[i], rings[i][0]
         for s in (-1, 1):
             top = m @ Vector((s * 0.5, 0, -0.02))
-            foot = foot_of(top.x + s * 0.2, -top.y, top.z - 0.1)
-            p.join(g.tube((top.x + s * 0.2, top.y, foot), top, 0.09, 0.07, old_wood(rng), 6))
+            p.join(g.tube((top.x + s * 0.2, top.y, foot(top.x + s * 0.2, -top.y, top.z - 0.1)), top, 0.09, 0.07, old_wood(rng), 6))
         p.join(g.tube(m @ Vector((-0.6, 0, -0.12)), m @ Vector((0.6, 0, -0.12)), 0.06, 0.06, c.WOOD_GREY, 5))
     return p
 

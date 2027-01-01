@@ -15,6 +15,8 @@ const NOTICE = 7;
 const IDLE = 30;
 /** A breath before a scroll is read to him. */
 const BREATH = 0.25;
+/** Long enough to see her write the word and to read it on the page. */
+const WRITTEN = 1.9;
 /** This many keepers hold words he knows already, to be read and passed by. */
 const DECOYS = 2;
 
@@ -211,7 +213,7 @@ export class ScrollHunt {
     this.script = new Script(() => !sound.busy && !walk.walking, [
       { run: () => { this.carrying = null; scrolls.handOver(); walk.toBoard(); onRight(); sound.playSequence([lines.yes[this.found.length % lines.yes.length]]); }, pause: 0.2 },
       { run: () => { this.write(); sound.playSequence([lines.write]); }, pause: 0.1 },
-      { run: () => { this.found.push(word); this.write(); sound.playSequence([wordKey(word)]); }, pause: 1.1 },
+      { run: () => { this.found.push(word); this.write(); sound.playSequence([wordKey(word)]); }, pause: WRITTEN },
       { run: () => notebook.close(), pause: 0.5 },
       { run: () => { walk.goHome(); this.shut(); this.offer(); this.bumpReady = false; this.next(); }, pause: 0 },
     ]);

@@ -147,10 +147,10 @@ float sunVisible() {
 }
 #ifdef OPENS
 uniform vec3 uEye; uniform vec3 uSubject; uniform float uMelted; uniform float uOpen;
-/** 1 where the rock may be drawn, 0 in a widening tunnel from the camera to just short of him; within: inside that tunnel's sides or not. */
-float standing(out bool within) {
+/** 1 where the rock may be drawn, 0 in a widening tunnel from the camera to just short of him; within: inside that tunnel's sides or not; along: 0 at the camera, 1 at him. */
+float standing(out bool within, out float along) {
   vec3 way = uSubject - uEye, here = vWorld - uEye;
-  float along = dot(here, way) / dot(way, way);
+  along = dot(here, way) / dot(way, way);
   float off = length(here - way * along);
   float wide = mix(2.5, 5.5, clamp(along, 0.0, 1.0));
   within = off < wide;
@@ -170,10 +170,12 @@ void main() {
   vec3 n = normalize(vNormalV);
   #ifdef OPENS
     bool within;
-    float left = standing(within);
+    float along;
+    float left = standing(within, along);
     #if OPENS == 1
       // From inside, the rock is not there at all; through an opening, its far side is.
-      if (!(within && uOpen > 0.0) && dot(n, vViewV) < 0.0) discard;
+      // Only between the camera and him, and well turned away: in the folds of a cliff the smoothed paint may point a little inwards.
+      if ((uOpen > 0.0 ? !within : uMelted > 0.0) && along < 1.0 && dot(n, vViewV) < -0.12) discard;
     #endif
     // Melts in a fine even pattern, not in random dots.
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));

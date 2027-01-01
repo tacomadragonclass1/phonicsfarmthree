@@ -36,8 +36,8 @@ class Bowl:
 
     @staticmethod
     def edge(x, z):
-        """None deep under the rocks, nor under the pools."""
-        return max(max(-1.2 - t.outside(x, z) for t in PEAKS + MESAS), -0.5 - min(inside(b, x, z) for b in BASINS + [POOL]))
+        """None under the pools, nor deep under the rocks; but where a rock opens for the camera there is earth to be seen."""
+        return max(max(-7.5 - t.outside(x, z) for t in PEAKS + MESAS), -0.5 - min(inside(b, x, z) for b in BASINS + [POOL]))
 
     @staticmethod
     def paint(x, z):
@@ -53,7 +53,7 @@ class Bowl:
 
 
 def mesa_top(tower, spec):
-    gorge.PLAN['tops'][tower.name] = {'width': 1.5, 'points': spec['path']}
+    gorge.PLAN['tops'][tower.name] = {'width': 1.5, 'points': spec['path'], **({'mouth': spec['mouth']} if 'mouth' in spec else {})}
     return gm.top_land(tower)
 
 
@@ -281,7 +281,7 @@ def north_water():
     fine.append((f['x'], line[-1][0], line[-1][1]))
     falls.join(flow(fine, f['width'], 34, 1.0, 1.0, 1.28))
     # Threads down the walls beside it.
-    for i, (x, top, z0, bottom, z1, w) in enumerate([(-12.6, 30, -87, 3.4, -82.4, 1.5), (-9.6, 24, -88, 4, -83, 0.8), (12.4, 27, -87.4, 3.6, -82.8, 1.3), (-23.5, 21, -75.6, 3.6, -72.4, 1.1), (24.6, 20, -74.6, 4.0, -71.4, 1.2), (15.6, 18, -86, 3.6, -82.4, 0.7)]):
+    for i, (x, top, z0, bottom, z1, w) in enumerate([(-12.6, 30, -87, 3.4, -82.4, 1.5), (-9.6, 24, -88, 4, -83, 0.8), (12.4, 27, -87.4, 3.6, -82.8, 1.3), (-23.5, 21, -75.6, 3.6, -72.4, 1.1), (15.6, 18, -86, 3.6, -82.4, 0.7)]):
         pts = [(x, lerp(top, bottom, (k / 14) ** 1.25), lerp(z0, z1, min(1, k / 6))) for k in range(15)]
         falls.join(flow(pts, w, 5, 0.1, i * 3.0, 1.6))
     # Over the rims: always down the camera's side.
@@ -506,7 +506,7 @@ def hop_stones(rng):
     def stone(x, z, y, r):
         p.join(g.lathe([(r * 0.9, -1.1), (r, -0.1), (r * 0.86, 0), (0, 0.01)], 10, [CREAM_WET, CREAM, CREAM]), T(at(x, y - 0.02, z)) @ rot('Z', rng.uniform(0, 90)))
 
-    for name in ('trail', 'hops', 'falls stones'):
+    for name in ('trail', 'low trail', 'hops', 'falls stones'):
         points = north.WAYS[name]['points']
         for a, b in gorge.pairs(points):
             n = max(1, round(math.dist(a[:2], b[:2]) / 1.75))
@@ -532,7 +532,7 @@ def north_wood():
     m = g.reset()
     rng = g.seeded(33)
     gate = north.RED_GATE
-    pagoda_at = MESAS[4]
+    px, pz = PLAN['pagoda']
     tree_at = MESAS[3]
     x, y, z = PLAN['pavilion']
     for name, part in (
@@ -542,7 +542,8 @@ def north_wood():
         ('sky bridge', rope_bridge('sky bridge', rng, 3)),
         ('stairs', steps(rng)),
         ('pavilion', Part().join(pavilion(rng), T(at(x, y - 0.1, z)) @ rot('Z', -20))),
-        ('pagoda', Part().join(pagoda(rng), T(at(pagoda_at.tx + 0.6, 11.1, pagoda_at.tz - 0.4)) @ rot('Z', -14))),
+        ('pagoda', Part().join(pagoda(rng), T(at(px, MESAS[4].height + 0.1, pz)) @ rot('Z', -14))),
+        ('slide', gm.slide(rng, north.SLIDE, lambda x, z, y: north.ground(x, z) - 0.2)),
         ('tree', Part().join(great_tree(rng), T(at(tree_at.tx, 7.4, tree_at.tz)))),
         ('hops', hop_stones(rng)),
         ('raft', Part().join(gm.raft(), T(at(1.2, RIVER_Y + 0.05, -39.4)) @ rot('Z', 100))),

@@ -233,7 +233,9 @@ async function play(place: Place, shared: Shared): Promise<Place> {
   if (heldTime) cycle.set(TIMES[heldTime]);
   else cycle.set(0);
   const viewOf = (id: string) => blocks.find((b) => b.state.id === id)?.view;
-  const slide = plan.slide ? new SlideRide(plan.slide) : null;
+  const slides = (plan.slides ?? []).map((points) => new SlideRide(points));
+  /** The one he is on. */
+  let slide: SlideRide | null = null;
   const sequencer = new PhonemeSequencer(audio);
   /** Letters still out there; a found one leaves this list. */
   let round = plan.rounds ? firstRound(plan.rounds.length) : 0;
@@ -561,7 +563,9 @@ async function play(place: Place, shared: Shared): Promise<Place> {
   function lookAtBoard(at: Vec3 | undefined): void {
     if (at) boardAt.copy(at);
     showing = 'book';
-    rig.startCloseUp(BOOK_VIEW, { subject: boardAt });
+    // At the falls the usual side is behind a ledge: there it is seen from straight before it.
+    const turn = at === world.boards[1] ? plan.beyond?.board.yaw : undefined;
+    rig.startCloseUp(BOOK_VIEW, { subject: boardAt, ...(turn === undefined ? {} : { yaw: Math.PI + turn * DEG }) });
   }
 
   /** Whether she or he is still on the way there. */
@@ -833,7 +837,8 @@ async function play(place: Place, shared: Shared): Promise<Place> {
     // The press that opens a book must not also press something in it.
     const reading = book !== null || list !== null;
     copyVec(curr, prev);
-    if (slide && (slide.riding || slide.tryStart(curr))) {
+    if (!slide?.riding) slide = slides.find((one) => one.tryStart(curr)) ?? null;
+    if (slide) {
       const ride = slide.step(dt);
       player.body.teleport(ride.position);
       facingYaw = ride.yaw;

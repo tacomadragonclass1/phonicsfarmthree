@@ -2,6 +2,7 @@ import type { PageRecord, PhonicsBook } from '../game/PhonicsBook';
 import { vowelOf } from '../game/letterRounds';
 import { bookButtons, drawButtons, type BookButton } from './bookButtons';
 import { draggable, make, nearestTo } from './drag';
+import { writeOut } from './pencil';
 import { stickerSvg } from './stickers';
 import { WordDesk } from './WordDesk';
 
@@ -16,6 +17,7 @@ export class BookView {
   private desk: HTMLElement | null = null;
   private words: WordDesk | null = null;
   private lines: HTMLElement[] = [];
+  private laying = false;
   /** What the sticker page last showed, to draw it again only when that changes. */
   private shown = '';
 
@@ -47,7 +49,10 @@ export class BookView {
       this.desk = make('div', 'book-desk', this.root);
       this.words = new WordDesk(this.desk, book.words);
     }
+    // What was on the page before is there already; only new words are written.
+    this.laying = true;
     this.draw();
+    this.laying = false;
   }
 
   draw(): void {
@@ -58,8 +63,11 @@ export class BookView {
     this.lines.forEach((line, i) => {
       const word = record?.made[i] ?? '';
       if (line.textContent === word) return;
-      line.textContent = word;
+      const text = make('span', 'book-word');
+      text.textContent = word;
+      line.replaceChildren(text);
       line.classList.toggle('is-made', word !== '');
+      if (!this.laying && word) writeOut(line, text);
     });
     drawButtons(this.buttons, items, cursor);
     // Nothing left to do here: the way out is the thing to press.

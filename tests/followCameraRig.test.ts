@@ -424,6 +424,31 @@ describe('the close-up', () => {
     expect(rig.pose.lookAt.x).toBeCloseTo(letter.x / 2, 2);
   });
 
+  it('turns to the side a shot asks for, by the short way round, and back again', () => {
+    const rig = walking();
+    const home = rig.pose.yaw;
+    rig.startCloseUp(CLOSE_UP, { subject: letter, yaw: home + 1 });
+    let last = home;
+    for (let i = 0; i < 240; i++) {
+      rig.update(ZERO, ZERO, 0, FRAME);
+      expect(Math.abs(Math.atan2(Math.sin(rig.pose.yaw - last), Math.cos(rig.pose.yaw - last)))).toBeLessThan(0.05);
+      last = rig.pose.yaw;
+    }
+    expect(Math.cos(rig.pose.yaw - home - 1)).toBeCloseTo(1, 4);
+    rig.endCloseUp();
+    run(rig, 2);
+    expect(Math.cos(rig.pose.yaw - home)).toBeCloseTo(1, 6);
+  });
+
+  it('keeps the turn of a shot the player takes over, with no jump', () => {
+    const rig = walking();
+    rig.startCloseUp(CLOSE_UP, { subject: letter, yaw: rig.pose.yaw + 1 });
+    run(rig, 2);
+    const before = rig.pose.yaw;
+    rig.update(ZERO, ZERO, 0, FRAME, 0.5);
+    expect(Math.cos(rig.pose.yaw - before)).toBeCloseTo(1, 4);
+  });
+
   it('reset during a close-up goes to the home view', () => {
     const rig = walking();
     rig.startCloseUp(CLOSE_UP, { subject: letter });

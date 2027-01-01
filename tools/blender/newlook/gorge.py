@@ -212,6 +212,9 @@ def top_paths(tower):
     ways = [(top['points'], top['width'] / 2)]
     if 'branch' in top:
         ways.append((top['branch'], top['width'] / 2))
+    if 'mouth' in top:
+        # Out over the edge where a slide begins: no turf may hang into it.
+        ways.append((top['mouth'], 1.05))
     return ribbon(ways)
 
 
@@ -224,9 +227,9 @@ def carve(x, z, y):
     return False
 
 
-def slide_curve(steps=48):
+def slide_curve(steps=48, points=PLAN['slide']):
     """Points down the slide, a smooth curve through the plan's points."""
-    p = [Vector(q) for q in PLAN['slide']]
+    p = [Vector(q) for q in points]
     p = [p[0] * 2 - p[1]] + p + [p[-1] * 2 - p[-2]]
     out = []
     spans = len(p) - 3

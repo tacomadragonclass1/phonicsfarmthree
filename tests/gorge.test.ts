@@ -85,9 +85,9 @@ describe('the gorge plan', () => {
 });
 
 describe('SlideRide', () => {
-  it('only starts at the top, carries him down and lets go at the bottom', () => {
-    const slide = new SlideRide(gorge.slide);
-    const [x, z, y] = gorge.slide[0];
+  it.each([['the cottage', gorge.slide, 5], ['the pagoda', north.slide, 6]] as const)('from %s only starts at the top, carries him down and lets go at the bottom', (_, points, longest) => {
+    const slide = new SlideRide(points);
+    const [x, z, y] = points[0];
     expect(slide.tryStart({ x, y: 0, z })).toBe(false);
     expect(slide.tryStart({ x: x + 3, y, z })).toBe(false);
     expect(slide.tryStart({ x, y, z })).toBe(true);
@@ -98,8 +98,8 @@ describe('SlideRide', () => {
       last = position.y;
       seconds += 1 / 60;
     }
-    expect(last).toBeLessThan(0.2);
+    expect(last).toBeCloseTo(points[points.length - 1][2], 1);
     expect(seconds).toBeGreaterThan(1.5);
-    expect(seconds).toBeLessThan(5);
+    expect(seconds).toBeLessThan(longest);
   });
 });

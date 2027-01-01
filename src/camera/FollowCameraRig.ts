@@ -45,7 +45,7 @@ export interface CameraPose {
   distance: number;
 }
 
-/** A closer view the rig eases into and back out of. It has no yaw of its own: it is seen from the home side. */
+/** A closer view the rig eases into and back out of. It is seen from the home side unless it is given a yaw. */
 export interface CloseUpShot {
   distance: number;
   /** Radians down from horizontal. */
@@ -58,6 +58,8 @@ export interface CloseUpOptions {
   subject?: Vec3;
   /** Leave a camera the player has turned where it is: this shot reads well from any side. */
   anySide?: boolean;
+  /** World yaw to look along, where the home side would put something in the way. */
+  yaw?: number;
 }
 
 /** Seconds to ease into a close-up, and out again. */
@@ -109,6 +111,10 @@ export class FollowCameraRig {
   /** How much the subject shares the frame, 0..1. */
   private subjectShare = 0;
   private subjectWanted = 0;
+  /** The yaw the shot asks for, and how much it has its way, 0..1. */
+  private shotYaw = 0;
+  private yawWanted: number | null = null;
+  private yawShare = 0;
   /** 0 is the player's own view, 1 the close-up; linear in time, smoothed when read. */
   private closeness = 0;
   /** Asked to end; it still finishes arriving first. */
@@ -253,7 +259,7 @@ export class FollowCameraRig {
 
   /** True while the camera is turning by itself: swinging home, or into the view of another place. */
   get returning(): boolean {
-    return (this.homing && Math.abs(this.offset) > 0.02) || Math.abs(wrapAngle(this.homeWanted.yaw - this.home.yaw)) > 0.02;
+    return (this.shot !== null && this.yawShare > 0.02 && this.closeness < 1) || (this.homing && Math.abs(this.offset) > 0.02) || Math.abs(wrapAngle(this.homeWanted.yaw - this.home.yaw)) > 0.02;
   }
 
   /** Ease into a close-up. It holds until endCloseUp or the player moves the camera. */
@@ -264,6 +270,9 @@ export class FollowCameraRig {
       this.homing = true;
     }
     this.subjectWanted = options.subject ? 1 : 0;
+    this.yawWanted = options.yaw ?? null;
+    if (!this.shot) this.yawShare = options.yaw === undefined ? 0 : 1;
+    if (options.yaw !== undefined && (!this.shot || this.yawShare === 0)) this.shotYaw = options.yaw;
     if (!this.shot) {
       Object.assign(this.drawn, shot);
       this.subject = options.subject ?? null;
@@ -299,7 +308,10 @@ export class FollowCameraRig {
   /** Drop the close-up where it stands: the view on screen becomes the player's own, with no jump. */
   private handOver(): void {
     if (!this.shot) return;
-    if (!this.ending) this.interrupted = { shot: this.shot, options: this.subject && this.subjectWanted ? { subject: this.subject } : {} };
+    if (!this.ending) {
+      this.interrupted = { shot: this.shot, options: { ...(this.subject && this.subjectWanted ? { subject: this.subject } : {}), ...(this.yawWanted !== null ? { yaw: this.yawWanted } : {}) } };
+    }
+    if (this.yawShare > 0) this.offset = wrapAngle(this.pose.yaw - this.home.yaw);
     const opts = this.opts;
     const t = smooth(this.closeness);
     this.pitchNow = clamp(lerp(this.pitchNow, this.drawn.pitch, t), opts.pitchMin, this.steepest);
@@ -320,6 +332,8 @@ export class FollowCameraRig {
     this.drawn.pitch = damp(this.drawn.pitch, this.shot.pitch, SHOT_RATE, dt);
     this.drawn.lookHeight = damp(this.drawn.lookHeight, this.shot.lookHeight, SHOT_RATE, dt);
     this.subjectShare = damp(this.subjectShare, this.subjectWanted, SHOT_RATE, dt);
+    this.yawShare = damp(this.yawShare, this.yawWanted === null ? 0 : 1, SHOT_RATE, dt);
+    if (this.yawWanted !== null) this.shotYaw += wrapAngle(this.yawWanted - this.shotYaw) * (1 - Math.exp(-SHOT_RATE * dt));
     if (this.ending && this.closeness >= 1) this.easingOut = true;
     this.closeness = clamp(this.closeness + (this.easingOut ? -dt : dt) / CLOSE_UP_EASE, 0, 1);
     if (this.easingOut && this.closeness === 0) {
@@ -389,10 +403,11 @@ export class FollowCameraRig {
     }
     if (!steering) this.stepAstray(speed > 0.5, dt);
     this.stepHome(dt);
-    this.pose.yaw = wrapAngle(this.home.yaw + this.offset);
+    const own = wrapAngle(this.home.yaw + this.offset);
 
     this.stepCloseUp(dt);
     const t = smooth(this.closeness);
+    this.pose.yaw = this.shot ? wrapAngle(own + wrapAngle(this.shotYaw - own) * this.yawShare * t) : own;
     this.setLookAt(t, target);
     this.pitchDrawn = this.shot ? lerp(this.pitchNow, this.drawn.pitch, t) : this.pitchNow;
 

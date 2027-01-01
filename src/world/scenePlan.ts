@@ -146,8 +146,8 @@ export interface ScenePlan {
   crossing?: CrossingPlan;
   /** A round door standing open: the way back to the village. */
   home?: { x: number; z: number };
-  /** Points down the slide, x z y, from its top. */
-  slide?: readonly (readonly number[])[];
+  /** Points down each slide, x z y, from its top. */
+  slides?: readonly (readonly (readonly number[])[])[];
 }
 
 /** Every model a plan needs, so nothing else is downloaded. */

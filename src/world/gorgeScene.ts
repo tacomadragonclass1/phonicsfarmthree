@@ -14,7 +14,7 @@ import type { HidingPlace, Placement, ScenePlan } from './scenePlan';
  *   east        over the stone footbridge: THE COPSE, and a clearing under Moon Rock
  *   south       THE ISLAND in the pool, over stepping stones
  *   north       THE GREAT FALLS (north.json): from Mill Rock through the red gate, over the long bridge, through
- *               Keyhole Rock and down to the pools. Every round after the first is played there, and behind the
+ *               Keyhole Rock and down to the stream. Up over the old tree to the pagoda in the corner, and a long slide home. Every round after the first is played there, and behind the
  *               water is THE MOON GATE
  *
  * The village's houses are the tea house, the white house and the fisher's hut; a round thatched one stands over the river.
@@ -37,10 +37,10 @@ const onLand = (x: number, z: number): boolean => !(z > 20 && x > 2 && x < 23) &
 
 const raised = (places: readonly (readonly [number, number])[]): HidingPlace[] => places.map(([x, z]) => ({ x, z, raised: true }));
 const FALLS_PLACES = [
-  raised([[4.8, -75.2], [-13.2, -61.4], [0.4, -58.6], [13.6, -52]]),
-  raised([[-21.8, -54.6], [-12.4, -78.6], [8.6, -42.6], [16.4, -60.6]]),
-  raised([[-18.2, -66.6], [0.2, -80.6], [17.6, -51], [-10.8, -46]]),
-  raised([[-11.3, -38.9], [15.6, -57.2], [-9.6, -64.4], [16, -43]]),
+  raised([[4.8, -75.2], [-13.2, -61.4], [5.6, -61.6], [17.6, -54.4]]),
+  raised([[-21.8, -54.6], [-12.4, -78.6], [9.2, -42.8], [16.4, -75]]),
+  raised([[-18.2, -66.6], [0.2, -80.6], [10.6, -50.4], [-10.8, -46]]),
+  raised([[-11.3, -38.9], [22.8, -72.6], [-7.4, -53.4], [15.4, -45]]),
 ];
 
 export const GORGE: ScenePlan = {
@@ -49,7 +49,7 @@ export const GORGE: ScenePlan = {
   evenGrass: true,
   scenery: ['gorgeRocks', 'gorgeFar', 'gorgeWood', 'northRocks', 'northWood', 'lanternStrings'],
   fireflies: [[-10, 12], [-4.5, 6.5], [-6, 20], [-12, 5], [18, 14], [20, 11.5], [17, 9.5], [21.5, 1.5], [24, 0.5], [10, 9], [9.5, 0.5], [15, 17], [-17, 13], [6.4, 19.6], [-1.5, 11.5], [19, 6],
-    [-13, -69], [-9.6, -73.6], [-13.4, -61], [-11.8, -55], [0.4, -57.6], [9.4, -57.6], [14.8, -51], [11, -45], [-9, -43], [9.4, -70.6]],
+    [-13, -69], [-9.6, -73.6], [-13.4, -61], [-11.8, -55], [-5.4, -60.4], [8.4, -59.4], [17, -57], [11, -45], [-7.4, -49], [9.4, -70.6], [17.6, -73]],
   bare: [gorge.footbridge, gorge.stones],
   water: 'gorgeWater',
   // Clear enough to see the falls from the bridge.
@@ -85,11 +85,12 @@ export const GORGE: ScenePlan = {
     blossom(6.9, -15.4, 0.8), gold(14.4, -12.2, 0.6), gold(-16.8, -11.4, 0.65),
     ...hedge(gorge.bounds, 1, onLand),
     { id: 'windmill', model: 'windmill', x: gorge.windmill.x, z: gorge.windmill.z, yaw: 10 },
-    // The great falls: along the foot of the cliffs, on the ledges and in the pools.
-    blossom(-16.9, -55.4, 0.6), blossom(14.8, -55.6, 1.1), blossom(-15.4, -57.6, 0.9), round(-21, -64.6, 0.8), round(20, -53.4, 1.2), round(-15.2, -80.6, 1.1), round(-20.6, -44, 1.1),
-    bamboo(-20.4, -73.8, 1.2), bamboo(-18.4, -79, 1.2), bamboo(16.4, -47.4, 1.1), bamboo(-14.6, -53, 0.9), bamboo(20.5, -47, 1.2),
-    bush(-14.6, -64.6), gold(-8.9, -68.6, 0.7), gold(12.8, -62.4), bush(10.8, -49.6), gold(-10.4, -49.6, 0.9), bush(-5.2, -41.2, 0.8), gold(4.6, -41, 0.8), bush(-16, -48.6, 0.8), gold(17.6, -58.6, 0.8),
-    lotus(-1.4, -46.4, 1.1, 1), lotus(3.4, -54.2, 2, 1), lotus(-7, -61.2, 2.85, 1), lotus(-6.2, -75, 4, 1.3), lotus(-5, -73.4, 4, 1), lotus(2.2, -55.8, 2.65, 0.9),
+    // The great falls: along the foot of the cliffs, on the ledges and in the meadows beside the stream.
+    blossom(-16.9, -55.4, 0.6), blossom(21.4, -57.2, 0.8), blossom(-15.4, -57.6, 0.9), round(-21, -64.6, 0.8), round(21.8, -66.4, 0.9), round(-15.2, -80.6, 1.1), round(-20.6, -44, 1.1), gold(5.4, -51.2, 0.7),
+    bamboo(-20.4, -73.8, 1.2), bamboo(-18.4, -79, 1.2), bamboo(18.6, -47.4, 1.1), bamboo(-14.6, -53, 0.9), bamboo(20.5, -51, 1.2), bamboo(16.4, -67, 1),
+    bush(-14.6, -64.6), gold(-8.9, -68.6, 0.7), gold(5.8, -66.6, 0.9), bush(10.8, -43.2, 0.8), gold(-10.4, -49.6, 0.9), bush(-5.2, -41.2, 0.8), gold(4.6, -41, 0.8), bush(-16, -48.6, 0.8), gold(20.6, -62.6, 0.8),
+    bush(-6.4, -62.6, 0.8), gold(-5.6, -50.4, 0.7), rock(-5.4, -54.6, 0.9), rock(12.6, -66.6, 1), rock(18.6, -51.6, 1), bush(21.2, -54.4, 0.9),
+    lotus(-1.4, -47.4, 1.1, 1), lotus(-2.6, -53, 1.85, 0.9), lotus(-2.4, -64, 3.3, 1), lotus(-6.2, -75, 4, 1.3), lotus(-5, -73.4, 4, 1),
   ],
   distantTrees: [],
   start: { x: -8, z: 18, yaw: 160 },
@@ -114,7 +115,7 @@ export const GORGE: ScenePlan = {
     annette: [[-11.4, -73.2], [-11, -77.6], [-7.4, -77.8], [-3.6, -78.2], [1.7, -80.4]].map(([x, z]) => ({ x, z })),
     board: { x: -14.3, z: -73, yaw: 22 },
     start: { x: -10, z: -71.8, yaw: 160 },
-    solids: [{ x: 7.7, z: -74, radius: 1.5 }, { x: 20, z: -63.4, radius: 2.3 }],
+    solids: [{ x: 7.7, z: -74, radius: 1.5 }, { x: north.pagoda[0], z: north.pagoda[1], radius: 2.3 }],
     // The gate opens, over the long bridge, through the keyhole, then down to skim the pools up to the falls, and Annette.
     flight: [
       { eye: [-9.3, 12.6, -6.4], at: [-9.3, 11.8, -14.6], seconds: 0, still: true },
@@ -146,13 +147,18 @@ export const GORGE: ScenePlan = {
         // From above: the rock with the tunnel stands right behind him.
         { x: -11.7, z: -57.4, turn: -24, distance: 16, tilt: 58 },
         { x: -11.6, z: -53, turn: -42, distance: 15, tilt: 62 },
-        { x: 0.4, z: -58.6, turn: 0, distance: 19.5, tilt: 37, lookHeight: 1.4 },
+        { x: 0.4, z: -58.6, turn: 0, distance: 18.5, tilt: 40 },
+        { x: -6.6, z: -52, turn: -6, distance: 17, tilt: 48 },
+        // Keyhole Rock stands south-west of him: seen from over the river.
+        { x: -6.4, z: -46.8, turn: -28, distance: 16, tilt: 56 },
+        { x: -5.6, z: -41.6, turn: -28, distance: 15.5, tilt: 60 },
         { x: -1, z: -70.6, turn: 6, distance: 19, tilt: 38 },
         { x: 0, z: -81, turn: 0, distance: 18, tilt: 25, lookHeight: 2.6 },
         { x: 9.4, z: -70.4, turn: 0, distance: 18, tilt: 40 },
-        { x: 17.4, z: -61.8, turn: -16, distance: 18, tilt: 42, aside: [-1.5, 0] },
-        { x: 14.4, z: -56, turn: 4, distance: 18.5, tilt: 42, aside: [-2.5, 0] },
-        { x: 14.2, z: -50, turn: 10, distance: 18, tilt: 45, aside: [-2, 0] },
+        { x: 18.6, z: -72.6, turn: -8, distance: 17.5, tilt: 40, aside: [-1.5, 0] },
+        { x: 10, z: -64, turn: 0, distance: 18, tilt: 43 },
+        { x: 16, z: -56, turn: -4, distance: 18, tilt: 44, aside: [-1.5, 0] },
+        { x: 9, z: -51, turn: 0, distance: 17, tilt: 47 },
         { x: 14, z: -46.6, turn: 22, distance: 15.5, tilt: 58, aside: [-1, 0] },
         // The cliff at his back leaves room only from the side.
         { x: 15.8, z: -43.2, turn: 44, distance: 16, tilt: 56 },
@@ -182,5 +188,5 @@ export const GORGE: ScenePlan = {
     { name: 'the footbridge', west: 1.6, east: 7.8, north: 4.8, south: 7.3, shot: { distance: 13, pitch: 9 * DEG, lookHeight: 4 } },
     { name: 'the rope bridge', west: -5.8, east: 4.4, north: -12.6, south: -9.8, shot: { distance: 15, pitch: 17 * DEG, lookHeight: 0.6 } },
   ],
-  slide: gorge.slide,
+  slides: [gorge.slide, north.slide],
 };

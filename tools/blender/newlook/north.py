@@ -74,6 +74,15 @@ def walked(name):
 WALKED = {name: pairs(walked(name)) for name in WAYS}
 
 
+SLIDE = gorge.slide_curve(60, PLAN['slide'])
+# Where the slide is too low to walk under, but for its last step.
+LOW_SLIDE = [q for q in SLIDE if q.z < ground(q.x, q.y) + 2.3 and (q - SLIDE[-1]).length > 1.9]
+
+
+def under_slide(x, z):
+    return min(math.hypot(x - q.x, z - q.y) for q in LOW_SLIDE) - 1.0
+
+
 def off_way(name, x, z):
     return min(along(x, z, a, b)[0] for a, b in WALKED[name]) - WAYS[name]['half']
 
@@ -82,6 +91,8 @@ def on_top(tower, x, z):
     """Negative on a rock's top; its rim leaves room for the ways that climb to it."""
     d = cap_edge(tower, x, z) + 0.45
     beside = min(off_way(name, x, z) for name in ('bridge',) + OVERHEAD)
+    # A cliff may stand in its back.
+    d = max(d, 0.6 - min(t.outside(x, z, tower.height) for t in PEAKS))
     return max(d, min(d + 0.65, 1.0 - beside))
 
 
@@ -93,7 +104,11 @@ def low(x, z):
     d = max(b['west'] - x, x - b['east'], b['north'] - z, z - b['south'], 0.75 - wet(x, z))
     # Under the sky bridge and beyond it nobody goes: no two levels may lie over each other.
     if x > 0:
-        d = max(d, -65 - z)
+        d = max(d, -68.6 - z)
+    d = max(d, -under_slide(x, z))
+    # Nor behind what would hide him from the camera: west, east, north and south edges of each.
+    for west, east, top, bottom in PLAN['nooks']:
+        d = max(d, min(x - west, east - x, z - top, bottom - z))
     # Nor into the corners behind the rocks, where the camera could not follow.
     d = max(d, -82 - z, -20.5 - x if z < -66 else -23.5 - x)
     for t in PEAKS + MESAS:
@@ -133,6 +148,8 @@ def carve(x, z, y):
             d, t = along(x, z, a, b)
             if d < WAYS[name]['half'] + 0.35 and -0.12 < y - lerp(a[2], b[2], t) < 2.4:
                 return True
+    if any(math.hypot(x - q.x, z - q.y) < 1.1 and 0.05 < y - q.z < 2 for q in SLIDE):
+        return True
     return abs(x - MOON_GATE['x']) < 2.3 and z > -88.2 and y < MOON_GATE['y'] + 3.6
 
 
